@@ -6,6 +6,10 @@
  */
 var TVP_API = 'https://vod.tvp.pl/api/products';
 var TMDB_WEB = 'https://www.themoviedb.org';
+function diagnostic(message) {
+  try { console.log('[TVP VOD PL] ' + message); } catch (_) {}
+}
+
 var HEADERS = {
   'Referer': 'https://vod.tvp.pl/',
   'Accept': 'application/json, text/plain, */*'
@@ -72,13 +76,17 @@ function tvpSearch(title, mediaType) {
   var kind = mediaType === 'tv' ? 'SERIAL' : 'VOD';
   var url = TVP_API + '/vods/search/' + kind +
     '?lang=pl&platform=BROWSER&keyword=' + encodeURIComponent(title);
+  diagnostic('TVP search start: type=' + kind + ', title="' + title + '"');
   return getJson(url).then(function (data) {
+    var items = asArray(data);
     var wanted = normalizeTitle(title);
-    return asArray(data).filter(function (item) {
+    var matches = items.filter(function (item) {
       return item && item.id && item.title &&
         item.payable !== true &&
         normalizeTitle(item.title) === wanted;
     });
+    diagnostic('TVP search complete: received=' + items.length + ', exact_free_matches=' + matches.length);
+    return matches;
   });
 }
 
@@ -96,7 +104,10 @@ function getSerialEpisode(serialId, seasonNumber, episodeNumber) {
         }
         return number === Number(seasonNumber);
       })[0];
-      if (!season || !season.id) return null;
+      if (!season || !season.id) {
+        diagnostic('Series lookup: requested season not found (' + seasonNumber + ')');
+        return null;
+      }
 
       return getJson(base + '/seasons/' + encodeURIComponent(season.id) + '/episodes')
         .then(function (episodeData) {
@@ -106,7 +117,10 @@ function getSerialEpisode(serialId, seasonNumber, episodeNumber) {
               (item.episodeNumber != null ? item.episodeNumber : item.ordinalNumber));
             return number === Number(episodeNumber);
           })[0];
-          if (!selected || !selected.id) return null;
+          if (!selected || !selected.id) {
+            diagnostic('Series lookup: requested episode not found (S' + seasonNumber + 'E' + episodeNumber + ')');
+            return null;
+          }
           return {
             id: String(selected.id),
             title: cleanText(selected.title || serial.title || 'TVP VOD'),
@@ -121,10 +135,14 @@ function getSerialEpisode(serialId, seasonNumber, episodeNumber) {
 function playlistStreams(videoId, title) {
   var url = TVP_API + '/' + encodeURIComponent(videoId) +
     '/videos/playlist?platform=BROWSER&videoType=MOVIE';
+  diagnostic('Playlist request start: videoId=' + videoId);
   return getJson(url).then(function (data) {
-    if (data && (data.drm || data.drmProtected || data.licenseUrl || data.widevine)) return [];
+    if (data && (data.drm || data.drmProtected || data.licenseUrl || data.widevine)) {
+      diagnostic('Playlist rejected: DRM indicators present');
+      return [];
+    }
     var hls = data && data.sources && Array.isArray(data.sources.HLS) ? data.sources.HLS : [];
-    return hls.filter(function (source) {
+    var streams = hls.filter(function (source) {
       return source && typeof source.src === 'string' && /^https:\/\//i.test(source.src);
     }).map(function (source, index) {
       var label = source.label || source.quality || source.resolution || ('HLS ' + (index + 1));
@@ -136,6 +154,8 @@ function playlistStreams(videoId, title) {
         headers: HEADERS
       };
     });
+    diagnostic('Playlist complete: HLS entries=' + hls.length + ', usable HTTPS streams=' + streams.length);
+    return streams;
   });
 }
 
@@ -166,21 +186,30 @@ function seriesStreams(title, season, episode) {
 }
 
 function getStreams(tmdbId, mediaType, season, episode) {
+  diagnostic('getStreams called: tmdbId=' + String(tmdbId || '(missing)') + ', mediaType=' + String(mediaType || '(missing)') + ', season=' + String(season == null ? '(missing)' : season) + ', episode=' + String(episode == null ? '(missing)' : episode));
   if (!tmdbId || (mediaType !== 'movie' && mediaType !== 'tv')) {
+    diagnostic('STOP: missing TMDB id or unsupported media type; empty result returned');
     return Promise.resolve([]);
   }
 
   var path = mediaType === 'tv' ? '/tv/' : '/movie/';
   return getText(TMDB_WEB + path + encodeURIComponent(String(tmdbId)))
-    .then(function (html) {
+     .then(function (html) {
+      diagnostic('TMDB page loaded: HTTP success, bytes=' + html.length);
       var title = titleFromTmdbHtml(html);
-      if (!title) return [];
-      return mediaType === 'movie'
-        ? movieStreams(title)
-        : seriesStreams(title, season, episode);
+      if (!title) {
+        diagnostic('STOP: title could not be extracted from TMDB page');
+        return [];
+      }
+      diagnostic('TMDB title extracted: "' + title + '"');
+      return (mediaType === 'movie' ? movieStreams(title) : seriesStreams(title, season, episode))
+        .then(function (streams) {
+          diagnostic('getStreams complete: returned streams=' + streams.length);
+          return streams;
+        });
     })
     .catch(function (error) {
-      console.log('[TVP VOD PL] ' + (error && error.message ? error.message : String(error)));
+      diagnostic('ERROR: ' + (error && error.message ? error.message : String(error)));
       return [];
     });
 }
