@@ -203,7 +203,7 @@ function findEpisode(episodes, requested) {
       return null;
     }
   }
-  return { item: numbered[wanted - 1], method: 'sorted-TV P-number-season-position' };
+  return { item: numbered[wanted - 1], method: 'sorted-TV-number-season-order' };
 }
 function getSerialEpisode(serialId, seasonNumber, episodeNumber) {
   var base = TVP_API + '/vods/serials/' + encodeURIComponent(serialId);
