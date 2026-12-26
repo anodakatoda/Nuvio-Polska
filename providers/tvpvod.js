@@ -99,6 +99,19 @@ function asArray(data) {
   return [];
 }
 
+function titlesMatch(left, right) {
+  var a = normalizeTitle(left);
+  var b = normalizeTitle(right);
+  if (!a || !b) return false;
+  if (a === b) return true;
+
+  // TVP kataloguje część seriali z końcówką ".pl", podczas gdy TMDB
+  // może zwrócić samą nazwę marki/serialu bez tego sufiksu.
+  if (a.slice(-2) === 'pl' && a.slice(0, -2) === b) return true;
+  if (b.slice(-2) === 'pl' && b.slice(0, -2) === a) return true;
+  return false;
+}
+
 function tvpSearch(title, mediaType) {
   var kind = mediaType === 'tv' ? 'SERIAL' : 'VOD';
   var url = TVP_API + '/vods/search/' + kind +
@@ -110,9 +123,10 @@ function tvpSearch(title, mediaType) {
     var matches = items.filter(function (item) {
       return item && item.id && item.title &&
         item.payable !== true &&
-        normalizeTitle(item.title) === wanted;
+        titlesMatch(item.title, title);
     });
-    diagnostic('TVP search complete: received=' + items.length + ', exact_free_matches=' + matches.length);
+    diagnostic('TVP search complete: received=' + items.length + ', title_matches=' + matches.length +
+      ', candidates=' + items.slice(0, 8).map(function (item) { return cleanText(item && item.title || ''); }).filter(Boolean).join(' | '));
     return matches;
   });
 }
