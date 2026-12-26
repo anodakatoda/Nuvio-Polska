@@ -193,12 +193,13 @@ function seriesStreams(title, season, episode) {
 
 function getStreams(tmdbId, mediaType, season, episode) {
   diagnostic('getStreams called: tmdbId=' + String(tmdbId || '(missing)') + ', mediaType=' + String(mediaType || '(missing)') + ', season=' + String(season == null ? '(missing)' : season) + ', episode=' + String(episode == null ? '(missing)' : episode));
-  if (!tmdbId || (mediaType !== 'movie' && mediaType !== 'tv')) {
+  var normalizedType = mediaType === 'series' ? 'tv' : mediaType;
+  if (!tmdbId || (normalizedType !== 'movie' && normalizedType !== 'tv')) {
     diagnostic('STOP: missing TMDB id or unsupported media type; empty result returned');
     return Promise.resolve([]);
   }
 
-  var path = mediaType === 'tv' ? '/tv/' : '/movie/';
+  var path = normalizedType === 'tv' ? '/tv/' : '/movie/';
   return getText(TMDB_WEB + path + encodeURIComponent(String(tmdbId)))
      .then(function (html) {
       diagnostic('TMDB page loaded: HTTP success, bytes=' + html.length);
@@ -208,7 +209,7 @@ function getStreams(tmdbId, mediaType, season, episode) {
         return [];
       }
       diagnostic('TMDB title extracted: "' + title + '"');
-      return (mediaType === 'movie' ? movieStreams(title) : seriesStreams(title, season, episode))
+      return (normalizedType === 'movie' ? movieStreams(title) : seriesStreams(title, season, episode))
         .then(function (streams) {
           diagnostic('getStreams complete: returned streams=' + streams.length);
           return streams;
