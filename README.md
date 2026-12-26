@@ -1,42 +1,51 @@
 # TVP VOD PL — Nuvio
 
-Provider TVP VOD dla lokalnych scraperów Nuvio.
+Lokalny scraper źródeł TVP VOD dla Nuvio. Po otwarciu filmu lub odcinka serialu wyszukuje odpowiadający mu publicznie dostępny materiał TVP i zwraca źródła HLS.
 
-## Działanie
+## Zakres działania
 
-- Gdy otworzysz film lub odcinek serialu w Nuvio, scraper pobiera tytuł z oficjalnego API TMDB (z awaryjnym odczytem publicznej strony TMDB).
-- Wyszukuje dokładnie pasujący tytuł w katalogu TVP VOD.
-- Dla seriali pobiera metadane serialu, listę sezonów i odcinki, a następnie wybiera odcinek odpowiadający sezonowi i numerowi odcinka w Nuvio.
-- Dla wybranej pozycji pobiera playlistę i zwraca dostępne publiczne źródła HLS jako pozycje do wyboru w wynikach źródeł Nuvio.
+- Pobiera polski tytuł z TMDB API; w razie błędu próbuje odczytać publiczną stronę TMDB.
+- Wyszukuje w TVP VOD i stosuje ścisłe dopasowanie tytułu, z obsługą wariantu kończącego się na `.pl`.
+- Dla seriali pobiera sezon i odcinki, preferując jawny numer odcinka sezonowego, a następnie używa pozycji na liście wybranego sezonu jako rozwiązania awaryjnego.
+- Obsługuje kilka znanych wariantów struktury odpowiedzi tablicowych API TVP.
+- Ponawia raz żądania zakończone błędem sieciowym, HTTP 408/429 lub 5xx.
+- Błędy pojedynczego kandydata lub playlisty nie blokują pozostałych dopasowań.
+- Zwraca unikalne adresy HTTPS HLS i odrzuca odpowiedzi z rozpoznanymi wskaźnikami DRM.
 
-To jest **lokalny scraper źródeł**, a nie osobny katalog/metadane na ekranie głównym. Nie dodaje własnych kart seriali ani filmów do katalogu Nuvio. Jego zadaniem jest dostarczyć źródła TVP dla tytułu, który użytkownik już otworzył.
+## Ograniczenia
 
-## Instalacja
+- To scraper źródeł, nie osobny katalog TVP VOD i nie dostawca metadanych. Nie tworzy kart filmów ani seriali na ekranie głównym Nuvio.
+- Wyszukiwanie jest celowo ścisłe. Tytuły o innej nazwie polskiej i oryginalnej mogą nie zostać dopasowane — ogranicza to ryzyko zwrócenia niewłaściwego materiału.
+- Awaryjny wybór odcinka według pozycji na liście zakłada, że API TVP zwraca odcinki w kolejności sezonu. Nietypowa kolejność lub paginacja może wymagać osobnej obsługi.
+- API TVP używane przez scraper nie jest gwarantowanym, stabilnym API publicznym i może się zmienić.
+- Scraper nie obchodzi DRM, logowania, płatności ani ograniczeń regionalnych. Nie pobiera ani nie rozpowszechnia kopii materiałów.
 
-1. W Nuvio otwórz **Ustawienia → Wtyczki / Plugins**.
-2. Dodaj adres repozytorium:
-   `https://raw.githubusercontent.com/anodakatoda/Nuvio-TV-P-VOD-PL/main/manifest.json`
-3. Odśwież repozytorium.
-4. Włącz scraper **TVP VOD PL**.
+## Instalacja / aktualizacja
 
-Scraper jest domyślnie włączony w manifeście. Nuvio może zachować lokalny stan wyłączenia zapisany wcześniej; w takim przypadku usuń repozytorium i dodaj je ponownie.
+Adres manifestu:
 
-## Ograniczenia i prywatność
+`https://raw.githubusercontent.com/anodakatoda/Nuvio-TV-P-VOD-PL/main/manifest.json`
 
-- Nie korzysta z Torbox, debrid, torrentów ani płatnych kont.
-- Nie obchodzi DRM, logowania, płatności ani blokad regionalnych.
-- Zwraca wyłącznie adresy HTTPS HLS otrzymane z playlisty TVP.
-- Dostępność materiałów zależy od aktualnego katalogu i uprawnień TVP.
-- Dopasowanie tytułu jest celowo ścisłe, aby ograniczyć błędne wyniki.
-- TVP nie gwarantuje stabilności niepublicznego API; zmiana API może wymagać aktualizacji.
+W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytorium → włącz **TVP VOD PL**. Jeśli aplikacja zachowała lokalny stan wyłączenia starej wersji, usuń repozytorium i dodaj je ponownie.
 
-## Status testów
+## Historia wersji
 
-- [x] Poprawność składni JavaScript.
-- [x] Test przepływu film/serial na kontrolowanych, przykładowych odpowiedziach API.
-- [ ] Test połączenia z API TVP z urządzenia (logi diagnostyczne zapisują etap i przyczynę pustego wyniku).
-- [ ] Test rzeczywistego odtwarzania w Nuvio 1.2.0-beta.10.
+### 2.0.0
+- Dodano ponawianie przejściowych błędów sieciowych i HTTP.
+- Rozszerzono obsługę znanych struktur odpowiedzi API TVP.
+- Rozdzielono błędy pojedynczych kandydatów i playlist, aby nie kasowały pozostałych wyników.
+- Uporządkowano wybór odcinka: najpierw pole sezonowe, następnie numer odcinka, na końcu pozycja w liście wybranego sezonu.
+- Dodano kontrolę jawnych oznaczeń płatności, deduplikację materiałów i źródeł oraz dokładniejszą diagnostykę.
+- Zachowano ścisłe dopasowanie tytułów i wariant `.pl`.
 
-Wersja 1.2.2: poprawiono parametry języka/platformy w zapytaniach o seriale, sezony i odcinki; pobieranie tytułu preferuje TMDB API zamiast parsowania strony HTML.\n\nWersja 1.2.3: dodano kontrolowane dopasowanie wariantów tytułów z końcówką „.pl” (np. „Rodzinka” / „Rodzinka.pl”) oraz diagnostykę tytułów zwracanych przez wyszukiwarkę TVP.
+### 1.2.4
+- Poprawiono awaryjny wybór odcinka na podstawie pozycji na liście sezonu. Użytkownik potwierdził odtwarzanie m.in. dla Rodzinka.pl, sezon 18, odcinek 10.
 
-Test kontrolowany nie potwierdza dostępności API ani odtwarzania rzeczywistych materiałów.
+## Status weryfikacji 2.0.0
+
+- [x] Kontrola składni JavaScript.
+- [x] Test kontrolowany: serial z globalną numeracją odcinków, wybór S18E10 przez pozycję w liście sezonu, pobranie HLS i deduplikacja powtórzonego adresu.
+- [ ] Test aktualnego API TVP na żywo.
+- [ ] Test odtwarzania na urządzeniu w Nuvio po aktualizacji.
+
+Test kontrolowany używa przykładowych odpowiedzi API i nie zastępuje testu na żywo. Dostępność źródeł zależy od aktualnego katalogu TVP, odpowiedzi API i playera Nuvio.
