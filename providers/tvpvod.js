@@ -161,7 +161,10 @@ function playlistStreams(videoId, title) {
 
 function movieStreams(title) {
   return tvpSearch(title, 'movie').then(function (movies) {
-    if (!movies.length) return [];
+    if (!movies.length) {
+      diagnostic('STOP: no exact free movie matches in TVP search');
+      return [];
+    }
     return Promise.all(movies.map(function (movie) {
       return playlistStreams(String(movie.id), movie.title || title);
     })).then(function (groups) {
@@ -172,7 +175,10 @@ function movieStreams(title) {
 
 function seriesStreams(title, season, episode) {
   return tvpSearch(title, 'tv').then(function (serials) {
-    if (!serials.length) return [];
+    if (!serials.length) {
+      diagnostic('STOP: no exact free series matches in TVP search');
+      return [];
+    }
     return Promise.all(serials.map(function (serial) {
       return getSerialEpisode(String(serial.id), season, episode).then(function (selected) {
         if (!selected) return [];
