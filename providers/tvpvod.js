@@ -67,7 +67,9 @@ function tvpSearch(title, mediaType) {
     var items = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : []);
     var wanted = normalizeTitle(title);
     items = items.filter(function (item) {
-      return item && item.id && item.title && item.payable !== true;
+      if (!item || !item.id || !item.title || item.payable === true) return false;
+      var candidate = normalizeTitle(item.title);
+      return candidate === wanted || candidate.indexOf(wanted) === 0 || wanted.indexOf(candidate) === 0;
     });
     items.sort(function (a, b) {
       var an = normalizeTitle(a.title), bn = normalizeTitle(b.title);
