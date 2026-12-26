@@ -6,6 +6,7 @@
  */
 var TVP_API = 'https://vod.tvp.pl/api/products';
 var TMDB_WEB = 'https://www.themoviedb.org';
+var TMDB_API = 'https://api.themoviedb.org/3';
 function diagnostic(message) {
   try { console.log('[TVP VOD PL] ' + message); } catch (_) {}
 }
@@ -51,6 +52,32 @@ function titleFromTmdbHtml(html) {
     .replace(/\s*\(\d{4}.*\)$/, ''));
 }
 
+function getTmdbTitle(tmdbId, mediaType) {
+  var key = typeof TMDB_API_KEY !== 'undefined' ? String(TMDB_API_KEY || '') : '';
+  if (key) {
+    var apiUrl = TMDB_API + '/' + (mediaType === 'tv' ? 'tv/' : 'movie/') +
+      encodeURIComponent(String(tmdbId)) + '?api_key=' + encodeURIComponent(key) + '&language=pl-PL';
+    diagnostic('TMDB API request start: type=' + mediaType + ', id=' + tmdbId);
+    return getJson(apiUrl).then(function (data) {
+      var title = cleanText(data && (data.title || data.name || data.original_title || data.original_name) || '');
+      if (title) {
+        diagnostic('TMDB API title received: "' + title + '"');
+        return title;
+      }
+      diagnostic('TMDB API returned no title; trying public TMDB page');
+      return getText(TMDB_WEB + (mediaType === 'tv' ? '/tv/' : '/movie/') + encodeURIComponent(String(tmdbId)))
+        .then(titleFromTmdbHtml);
+    }).catch(function (error) {
+      diagnostic('TMDB API failed: ' + (error && error.message ? error.message : String(error)) + '; trying public TMDB page');
+      return getText(TMDB_WEB + (mediaType === 'tv' ? '/tv/' : '/movie/') + encodeURIComponent(String(tmdbId)))
+        .then(titleFromTmdbHtml);
+    });
+  }
+  diagnostic('TMDB API key unavailable; trying public TMDB page');
+  return getText(TMDB_WEB + (mediaType === 'tv' ? '/tv/' : '/movie/') + encodeURIComponent(String(tmdbId)))
+    .then(titleFromTmdbHtml);
+}
+
 function getJson(url) {
   return fetch(url, { method: 'GET', headers: HEADERS }).then(function (response) {
     if (!response || !response.ok) throw new Error('HTTP ' + (response ? response.status : 'no response'));
@@ -92,8 +119,10 @@ function tvpSearch(title, mediaType) {
 
 function getSerialEpisode(serialId, seasonNumber, episodeNumber) {
   var base = TVP_API + '/vods/serials/' + encodeURIComponent(serialId);
-  return getJson(base).then(function (serial) {
-    return getJson(base + '/seasons').then(function (seasonData) {
+  var query = '?lang=pl&platform=BROWSER';
+  return getJson(base + query).then(function (serial) {
+    diagnostic('Series metadata received: ' + cleanText(serial && serial.title || 'title unavailable'));
+    return getJson(base + '/seasons' + query).then(function (seasonData) {
       var seasons = asArray(seasonData);
       var season = seasons.filter(function (item) {
         var number = Number(item.number != null ? item.number :
@@ -109,7 +138,7 @@ function getSerialEpisode(serialId, seasonNumber, episodeNumber) {
         return null;
       }
 
-      return getJson(base + '/seasons/' + encodeURIComponent(season.id) + '/episodes')
+      return getJson(base + '/seasons/' + encodeURIComponent(season.id) + '/episodes' + query)
         .then(function (episodeData) {
           var episodes = asArray(episodeData);
           var selected = episodes.filter(function (item) {
@@ -199,16 +228,13 @@ function getStreams(tmdbId, mediaType, season, episode) {
     return Promise.resolve([]);
   }
 
-  var path = normalizedType === 'tv' ? '/tv/' : '/movie/';
-  return getText(TMDB_WEB + path + encodeURIComponent(String(tmdbId)))
-     .then(function (html) {
-      diagnostic('TMDB page loaded: HTTP success, bytes=' + html.length);
-      var title = titleFromTmdbHtml(html);
+  return getTmdbTitle(tmdbId, normalizedType)
+    .then(function (title) {
       if (!title) {
-        diagnostic('STOP: title could not be extracted from TMDB page');
+        diagnostic('STOP: title could not be obtained from TMDB API or page');
         return [];
       }
-      diagnostic('TMDB title extracted: "' + title + '"');
+      diagnostic('TMDB title resolved: "' + title + '"');
       return (normalizedType === 'movie' ? movieStreams(title) : seriesStreams(title, season, episode))
         .then(function (streams) {
           diagnostic('getStreams complete: returned streams=' + streams.length);
