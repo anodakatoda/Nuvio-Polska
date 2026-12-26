@@ -1,7 +1,7 @@
 /**
  * TVP VOD PL — Nuvio local scraper.
  * Publiczne źródła HLS z TVP VOD. Bez obchodzenia DRM, logowania i płatności.
- * Runtime: Nuvio QuickJS and Hermes; no timer globals required.
+ * Runtime: Nuvio QuickJS and Hermes; deterministic season episode mapping.
  */
 var TVP_API = 'https://vod.tvp.pl/api/products';
 var TMDB_WEB = 'https://www.themoviedb.org';
@@ -13,7 +13,7 @@ var HEADERS = {
 };
 
 function diagnostic(message) {
-  try { console.log('[TVP VOD PL 2.1.0] ' + message); } catch (_) {}
+  try { console.log('[TVP VOD PL 2.2.0] ' + message); } catch (_) {}
 }
 function cleanText(value) {
   return String(value || '').replace(/&amp;/g, '&').replace(/&#0?39;/g, "'")
@@ -168,20 +168,42 @@ function findSeason(seasons, requested) {
 }
 function findEpisode(episodes, requested) {
   var wanted = Number(requested);
-  if (!isFinite(wanted) || wanted < 1) return null;
-  var local = episodes.filter(function (item) {
+  if (!isFinite(wanted) || wanted < 1 || !Array.isArray(episodes)) return null;
+
+  // Prefer an explicitly season-local number when TVP provides one.
+  var localMatches = episodes.filter(function (item) {
     return item && item.seasonEpisodeNumber != null &&
       Number(item.seasonEpisodeNumber) === wanted;
-  })[0];
-  if (local) return { item: local, method: 'seasonEpisodeNumber' };
+  });
+  if (localMatches.length === 1) {
+    return { item: localMatches[0], method: 'seasonEpisodeNumber' };
+  }
+  if (localMatches.length > 1) {
+    diagnostic('Ambiguous seasonEpisodeNumber=' + wanted + '; refusing to guess');
+    return null;
+  }
+
+  // TVP's episode API exposes "number" as the episode number. The API list
+  // can be returned newest-first, so derive the season-local position from
+  // the numeric order, never from the raw response order.
   var numbered = episodes.filter(function (item) {
-    if (!item) return false;
-    var value = item.episodeNumber != null ? item.episodeNumber : item.ordinalNumber;
-    return value != null && Number(value) === wanted;
-  })[0];
-  if (numbered) return { item: numbered, method: 'episodeNumber/ordinalNumber' };
-  if (episodes.length >= wanted) return { item: episodes[wanted - 1], method: 'season-list-position' };
-  return null;
+    return item && item.number != null && item.number !== '' &&
+      isFinite(Number(item.number));
+  });
+  if (numbered.length !== episodes.length || numbered.length < wanted) {
+    diagnostic('Cannot map episode safely: missing TVP episode numbers');
+    return null;
+  }
+  numbered.sort(function (a, b) {
+    return Number(a.number) - Number(b.number);
+  });
+  for (var i = 1; i < numbered.length; i++) {
+    if (Number(numbered[i - 1].number) === Number(numbered[i].number)) {
+      diagnostic('Cannot map episode safely: duplicate TVP episode number ' + numbered[i].number);
+      return null;
+    }
+  }
+  return { item: numbered[wanted - 1], method: 'sorted-TV P-number-season-position' };
 }
 function getSerialEpisode(serialId, seasonNumber, episodeNumber) {
   var base = TVP_API + '/vods/serials/' + encodeURIComponent(serialId);
