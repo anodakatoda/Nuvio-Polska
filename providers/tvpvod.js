@@ -1,20 +1,19 @@
 /**
  * TVP VOD PL — Nuvio local scraper.
  * Publiczne źródła HLS z TVP VOD. Bez obchodzenia DRM, logowania i płatności.
- * Runtime: Hermes / Promise-only.
+ * Runtime: Nuvio QuickJS and Hermes; no timer globals required.
  */
 var TVP_API = 'https://vod.tvp.pl/api/products';
 var TMDB_WEB = 'https://www.themoviedb.org';
 var TMDB_API = 'https://api.themoviedb.org/3';
 var REQUEST_ATTEMPTS = 2;
-var RETRY_DELAY_MS = 350;
 var HEADERS = {
   'Referer': 'https://vod.tvp.pl/',
   'Accept': 'application/json, text/plain, */*'
 };
 
 function diagnostic(message) {
-  try { console.log('[TVP VOD PL 2.0] ' + message); } catch (_) {}
+  try { console.log('[TVP VOD PL 2.1.0] ' + message); } catch (_) {}
 }
 function cleanText(value) {
   return String(value || '').replace(/&amp;/g, '&').replace(/&#0?39;/g, "'")
@@ -45,9 +44,6 @@ function titleFromTmdbHtml(html) {
     .replace(/\s*\(TV Mini Series[^)]*\)/i, '')
     .replace(/\s*\(\d{4}.*\)$/, ''));
 }
-function delay(ms) {
-  return new Promise(function (resolve) { setTimeout(resolve, ms); });
-}
 function request(url, responseType, attempt) {
   return fetch(url, { method: 'GET', headers: HEADERS }).then(function (response) {
     if (!response || !response.ok) {
@@ -63,9 +59,8 @@ function request(url, responseType, attempt) {
     if (attempt < REQUEST_ATTEMPTS && retryable) {
       diagnostic('Request retry ' + (attempt + 1) + ': ' +
         (error && error.message ? error.message : String(error)));
-      return delay(RETRY_DELAY_MS * attempt).then(function () {
-        return request(url, responseType, attempt + 1);
-      });
+      // Retry immediately: Nuvio TV QuickJS does not provide setTimeout.
+      return request(url, responseType, attempt + 1);
     }
     throw error;
   });
