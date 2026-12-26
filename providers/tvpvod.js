@@ -226,8 +226,7 @@ function isDrmProtected(data) {
   if (!data) return false;
   if (data.drm === true || data.drmProtected === true || data.widevine ||
       data.licenseUrl || data.license_url) return true;
-  var sources = data.sources || {};
-  return !!(sources.DASH && sources.DASH.length);
+  return false;
 }
 function playlistStreams(videoId, title) {
   var url = TVP_API + '/' + encodeURIComponent(videoId) +
