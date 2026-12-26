@@ -26,8 +26,8 @@ function normalizeTitle(value) {
 }
 
 function extractMeta(html, property) {
-  var re1 = new RegExp('<meta[^>]+(?:property|name)=["\\']' + property + '["\\'][^>]+content=["\\']([^"\\']+)', 'i');
-  var re2 = new RegExp('<meta[^>]+content=["\\']([^"\\']+)["\\'][^>]+(?:property|name)=["\\']' + property + '["\\']', 'i');
+  var re1 = new RegExp("<meta[^>]+(?:property|name)=[\"']" + property + "[\"'][^>]+content=[\"']([^\"']+)", 'i');
+  var re2 = new RegExp("<meta[^>]+content=[\"']([^\"']+)[\"'][^>]+(?:property|name)=[\"']" + property + "[\"']", 'i');
   var match = html.match(re1) || html.match(re2);
   return match ? cleanText(match[1]) : '';
 }
