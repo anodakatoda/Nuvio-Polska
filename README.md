@@ -34,7 +34,7 @@ Scraper pozostaje domyślnie wyłączony w manifeście do czasu testu na rzeczyw
 
 - [x] Poprawność składni JavaScript.
 - [x] Test przepływu film/serial na kontrolowanych, przykładowych odpowiedziach API.
-- [ ] Test połączenia z API TVP z urządzenia.
+- [ ] Test połączenia z API TVP z urządzenia (logi diagnostyczne zapisują etap i przyczynę pustego wyniku).
 - [ ] Test rzeczywistego odtwarzania w Nuvio 1.2.0-beta.10.
 
 Test kontrolowany nie potwierdza dostępności API ani odtwarzania rzeczywistych materiałów.
