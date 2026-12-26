@@ -1,1 +1,40 @@
-# Nuvio-TV-P-VOD-PL
+# TVP VOD PL — Nuvio
+
+Provider TVP VOD dla lokalnych scraperów Nuvio.
+
+## Działanie
+
+- Gdy otworzysz film lub odcinek serialu w Nuvio, scraper pobiera tytuł z publicznej strony TMDB.
+- Wyszukuje dokładnie pasujący tytuł w katalogu TVP VOD.
+- Dla seriali pobiera metadane serialu, listę sezonów i odcinki, a następnie wybiera odcinek odpowiadający sezonowi i numerowi odcinka w Nuvio.
+- Dla wybranej pozycji pobiera playlistę i zwraca dostępne publiczne źródła HLS jako pozycje do wyboru w wynikach źródeł Nuvio.
+
+To jest **lokalny scraper źródeł**, a nie osobny katalog/metadane na ekranie głównym. Nie dodaje własnych kart seriali ani filmów do katalogu Nuvio. Jego zadaniem jest dostarczyć źródła TVP dla tytułu, który użytkownik już otworzył.
+
+## Instalacja
+
+1. W Nuvio otwórz **Ustawienia → Wtyczki / Plugins**.
+2. Dodaj adres repozytorium:
+   `https://raw.githubusercontent.com/anodakatoda/Nuvio-TV-P-VOD-PL/main/manifest.json`
+3. Odśwież repozytorium.
+4. Włącz scraper **TVP VOD PL**.
+
+Scraper pozostaje domyślnie wyłączony w manifeście do czasu testu na rzeczywistym urządzeniu i publicznym materiale TVP.
+
+## Ograniczenia i prywatność
+
+- Nie korzysta z Torbox, debrid, torrentów ani płatnych kont.
+- Nie obchodzi DRM, logowania, płatności ani blokad regionalnych.
+- Zwraca wyłącznie adresy HTTPS HLS otrzymane z playlisty TVP.
+- Dostępność materiałów zależy od aktualnego katalogu i uprawnień TVP.
+- Dopasowanie tytułu jest celowo ścisłe, aby ograniczyć błędne wyniki.
+- TVP nie gwarantuje stabilności niepublicznego API; zmiana API może wymagać aktualizacji.
+
+## Status testów
+
+- [x] Poprawność składni JavaScript.
+- [x] Test przepływu film/serial na kontrolowanych, przykładowych odpowiedziach API.
+- [ ] Test połączenia z API TVP z urządzenia.
+- [ ] Test rzeczywistego odtwarzania w Nuvio 1.2.0-beta.10.
+
+Test kontrolowany nie potwierdza dostępności API ani odtwarzania rzeczywistych materiałów.
