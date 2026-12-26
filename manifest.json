@@ -1,26 +1,29 @@
-[
-  {
-    "id": "tvp-vod-pl",
-    "name": "TVP VOD PL",
-    "description": "Polski dostawca materiałów TVP VOD.",
-    "version": "1.0.0",
-    "author": "anodakatoda",
-    "supportedTypes": [
-      "movie",
-      "tv"
-    ],
-    "filename": "providers/tvpvod.js",
-    "enabled": false,
-    "logo": "",
-    "contentLanguage": [
-      "pl"
-    ],
-    "formats": [
-      "m3u8",
-      "mp4"
-    ],
-    "limited": true,
-    "disabledPlatforms": [],
-    "supportsExternalPlayer": true
-  }
-]
+{
+  "name": "TVP VOD PL",
+  "version": "1.0.0",
+  "description": "Polski provider TVP VOD dla Nuvio TV.",
+  "author": "anodakatoda",
+  "scrapers": [
+    {
+      "id": "tvp-vod-pl",
+      "name": "TVP VOD PL",
+      "description": "Wyszukiwanie i odtwarzanie materiałów TVP VOD.",
+      "version": "1.0.0",
+      "filename": "providers/tvpvod.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": false,
+      "contentLanguage": [
+        "pl"
+      ],
+      "formats": [
+        "m3u8",
+        "mp4"
+      ],
+      "limited": true,
+      "supportsExternalPlayer": true
+    }
+  ]
+}
