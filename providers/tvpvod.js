@@ -155,13 +155,26 @@ function getSerialEpisode(serialId, seasonNumber, episodeNumber) {
       return getJson(base + '/seasons/' + encodeURIComponent(season.id) + '/episodes' + query)
         .then(function (episodeData) {
           var episodes = asArray(episodeData);
+          // TVP seriale use two numbering schemes: some expose an episode
+          // number local to the season, while others (e.g. rodzinka.pl)
+          // expose the global episode number across the whole series.
+          // Prefer an explicitly season-local field; if unavailable, use
+          // the episode's position in the selected season list.
           var selected = episodes.filter(function (item) {
-            var number = Number(item.number != null ? item.number :
-              (item.episodeNumber != null ? item.episodeNumber : item.ordinalNumber));
-            return number === Number(episodeNumber);
+            var number = item && (item.episodeNumber != null ? item.episodeNumber :
+              (item.ordinalNumber != null ? item.ordinalNumber : item.seasonEpisodeNumber));
+            return number != null && Number(number) === Number(episodeNumber);
           })[0];
+
+          if (!selected && episodes.length >= Number(episodeNumber) && Number(episodeNumber) > 0) {
+            selected = episodes[Number(episodeNumber) - 1];
+            diagnostic('Series lookup: using season list position for episode E' + episodeNumber +
+              ' (TVP number=' + String(selected && selected.number) + ')');
+          }
+
           if (!selected || !selected.id) {
-            diagnostic('Series lookup: requested episode not found (S' + seasonNumber + 'E' + episodeNumber + ')');
+            diagnostic('Series lookup: requested episode not found (S' + seasonNumber + 'E' + episodeNumber +
+              ', episodes in season=' + episodes.length + ')');
             return null;
           }
           return {
