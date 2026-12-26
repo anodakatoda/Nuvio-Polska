@@ -1,14 +1,14 @@
 {
   "name": "TVP VOD PL",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Publiczne źródła TVP VOD dla filmów i odcinków w Nuvio.",
   "author": "anodakatoda",
   "scrapers": [
     {
       "id": "tvp-vod-pl",
       "name": "TVP VOD PL",
-      "description": "Wyszukuje publiczne materiały TVP VOD dla otwartego filmu lub odcinka i zwraca dostępne źródła HLS.",
-      "version": "1.1.0",
+      "description": "Wyszukuje publiczne materiały TVP VOD i zapisuje diagnostykę etapów pobierania źródeł HLS.",
+      "version": "1.2.0",
       "filename": "providers/tvpvod.js",
       "supportedTypes": [
         "movie",
