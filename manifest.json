@@ -1,14 +1,14 @@
 {
   "name": "TVP VOD PL",
-  "version": "1.0.0",
-  "description": "Polski provider TVP VOD dla Nuvio TV.",
+  "version": "1.1.0",
+  "description": "Publiczne źródła TVP VOD dla filmów i odcinków w Nuvio.",
   "author": "anodakatoda",
   "scrapers": [
     {
       "id": "tvp-vod-pl",
       "name": "TVP VOD PL",
-      "description": "Wyszukiwanie i odtwarzanie materiałów TVP VOD.",
-      "version": "1.0.0",
+      "description": "Wyszukuje publiczne materiały TVP VOD dla otwartego filmu lub odcinka i zwraca dostępne źródła HLS.",
+      "version": "1.1.0",
       "filename": "providers/tvpvod.js",
       "supportedTypes": [
         "movie",
@@ -19,8 +19,7 @@
         "pl"
       ],
       "formats": [
-        "m3u8",
-        "mp4"
+        "m3u8"
       ],
       "limited": true,
       "supportsExternalPlayer": true
