@@ -37,6 +37,6 @@ Scraper jest domyślnie włączony w manifeście. Nuvio może zachować lokalny 
 - [ ] Test połączenia z API TVP z urządzenia (logi diagnostyczne zapisują etap i przyczynę pustego wyniku).
 - [ ] Test rzeczywistego odtwarzania w Nuvio 1.2.0-beta.10.
 
-Wersja 1.2.2: poprawiono parametry języka/platformy w zapytaniach o seriale, sezony i odcinki; pobieranie tytułu preferuje TMDB API zamiast parsowania strony HTML.
+Wersja 1.2.2: poprawiono parametry języka/platformy w zapytaniach o seriale, sezony i odcinki; pobieranie tytułu preferuje TMDB API zamiast parsowania strony HTML.\n\nWersja 1.2.3: dodano kontrolowane dopasowanie wariantów tytułów z końcówką „.pl” (np. „Rodzinka” / „Rodzinka.pl”) oraz diagnostykę tytułów zwracanych przez wyszukiwarkę TVP.
 
 Test kontrolowany nie potwierdza dostępności API ani odtwarzania rzeczywistych materiałów.
