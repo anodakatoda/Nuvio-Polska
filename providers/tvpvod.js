@@ -346,27 +346,27 @@ function getSerialEpisode(serialId, seasonNumber, episodeNumber) {
 }
 function isDrmProtected(data) {
   var visited = [];
-  function meaningful(value) {
-    if (value === true) return true;
-    if (value == null || value === false) return false;
-    if (typeof value === 'string') return !/^(?:0|false|none|null|clear|unprotected|no)$/i.test(value.trim());
-    if (typeof value === 'number') return value !== 0;
-    return typeof value === 'object';
+  function clearValue(value) {
+    return value == null || value === false ||
+      (typeof value === 'string' && /^(?:0|false|none|null|clear|unprotected|no)$/i.test(value.trim()));
   }
-  function scan(node, depth) {
+  function scan(node, depth, drmContext) {
     if (!node || typeof node !== 'object' || depth > 8 || visited.indexOf(node) >= 0) return false;
     visited.push(node);
     var keys = Object.keys(node);
     for (var i = 0; i < keys.length; i++) {
       var key = keys[i], value = node[key];
-      if (/^(?:drm|drmProtected|widevine|playready|fairplay|licenseUrl|license_url|keySystem|encryption|protectionType)$/i.test(key) && meaningful(value)) {
-        if (typeof value !== 'object' || scan(value, depth + 1)) return true;
+      var drmKey = /^(?:drm|drmProtected|widevine|playready|fairplay|license|licenseUrl|license_url|keySystem|encryption|protection|protectionType|contentProtection)$/i.test(key);
+      if (drmContext && /^(?:type|system|scheme|method)$/i.test(key) && !clearValue(value)) return true;
+      if (drmKey && !clearValue(value)) {
+        if (typeof value !== 'object') return true;
+        if (scan(value, depth + 1, true)) return true;
       }
-      if (value && typeof value === 'object' && scan(value, depth + 1)) return true;
+      if (value && typeof value === 'object' && scan(value, depth + 1, drmContext || drmKey)) return true;
     }
     return false;
   }
-  return scan(data, 0);
+  return scan(data, 0, false);
 }
 function qualityScore(source) {
   var label = typeof source === 'object' && source ?
