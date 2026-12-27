@@ -357,7 +357,7 @@ function isDrmProtected(data) {
     for (var i = 0; i < keys.length; i++) {
       var key = keys[i], value = node[key];
       var drmKey = /^(?:drm|drmProtected|widevine|playready|fairplay|license|licenseUrl|license_url|keySystem|encryption|protection|protectionType|contentProtection)$/i.test(key);
-      if (drmContext && /^(?:type|system|scheme|method)$/i.test(key) && !clearValue(value)) return true;
+      if (drmContext && /^(?:type|system|scheme|method|enabled)$/i.test(key) && !clearValue(value)) return true;
       if (drmKey && !clearValue(value)) {
         if (typeof value !== 'object') return true;
         if (scan(value, depth + 1, true)) return true;
