@@ -68,8 +68,11 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 - [x] Obsługa `first_air_date` z TMDB.
 - [x] Bezpieczna odmowa wyboru przy niejednoznacznych serialach o identycznym tytule.
 - [x] Rekurencyjna kontrola znanych oznaczeń DRM.
+- [x] Dodano testy regresyjne mockujące kontrakt API (mapowanie `number`, duplikaty, niejednoznaczne seriale, DRM, jakość HLS).
 - [ ] Pełne testy regresyjne na danych live API TVP.
 - [ ] Test odtwarzania na urządzeniu w Nuvio.
+
+Testy automatyczne uruchamia GitHub Actions (`node --test tests/tvpvod.test.js`) przy push i pull request.
 
 ## Status weryfikacji 2.4.0
 
