@@ -30,6 +30,14 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 
 ## Historia wersji
 
+### 2.3.0
+- Zmieniono mapowanie odcinków: preferowane są jawne numery odcinka sezonowego.
+- Dodano rozpoznawanie numerów odcinków z tytułu, w tym formatu SxxExx.
+- Usunięto wybór odcinka wyłącznie na podstawie pozycji na liście; przy niejednoznacznych danych scraper nie podstawia innego odcinka.
+- Wzmocniono dopasowanie sezonu, w tym obsługę numeracji rzymskiej i wykrywanie niejednoznacznych sezonów.
+- Dodano dokładniejsze komunikaty diagnostyczne dla niejednoznacznych lub brakujących identyfikatorów.
+
+
 ### 2.0.0
 - Dodano ponawianie przejściowych błędów sieciowych i HTTP.
 - Rozszerzono obsługę znanych struktur odpowiedzi API TVP.
@@ -41,10 +49,11 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 ### 1.2.4
 - Poprawiono awaryjny wybór odcinka na podstawie pozycji na liście sezonu. Użytkownik potwierdził odtwarzanie m.in. dla Rodzinka.pl, sezon 18, odcinek 10.
 
-## Status weryfikacji 2.0.0
+## Status weryfikacji 2.3.0
 
 - [x] Kontrola składni JavaScript.
-- [x] Test kontrolowany: serial z globalną numeracją odcinków, wybór S18E10 przez pozycję w liście sezonu, pobranie HLS i deduplikacja powtórzonego adresu.
+- [x] Kontrola składni JavaScript po zmianie mapowania sezonów i odcinków.
+- [ ] Test kontrolowany pełnych odpowiedzi TVP dla różnych wariantów numeracji sezonów i odcinków.
 - [ ] Test aktualnego API TVP na żywo.
 - [ ] Test odtwarzania na urządzeniu w Nuvio po aktualizacji.
 
