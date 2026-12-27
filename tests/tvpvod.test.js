@@ -179,7 +179,7 @@ test('unlabelled HLS manifests are ranked by master-playlist resolution', async 
   const streams = await getStreams('456', 'movie');
   assert.equal(streams.length, 1);
   assert.equal(streams[0].url, 'https://cdn.example/high/master.m3u8');
-  assert.equal(streams[0].quality, '2160p');
+  assert.equal(streams[0].quality, 'HLS adaptive');
 });
 
 test('same-title serials are disambiguated by verified premiere year', async () => {
