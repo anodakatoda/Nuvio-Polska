@@ -168,10 +168,10 @@ function getSeasonNumber(item) {
     if (values[i] != null && values[i] !== '' && isFinite(Number(values[i]))) return Number(values[i]);
   }
   var title = cleanText(item.title || item.name || '');
-  var match = title.match(/(?:sezon|season|seria)\\s*(\\d+)/i) ||
-    title.match(/(?:sezon|season|seria)\\s*([IVXLCDM]+)/i) || title.match(/^(\\d+)$/);
+  var match = title.match(/(?:sezon|season|seria)\s*(\d+)/i) ||
+    title.match(/(?:sezon|season|seria)\s*([IVXLCDM]+)/i) || title.match(/^(\d+)$/);
   if (!match) return null;
-  return /^\\d+$/.test(match[1]) ? Number(match[1]) : romanToNumber(match[1]);
+  return /^\d+$/.test(match[1]) ? Number(match[1]) : romanToNumber(match[1]);
 }
 function findSeason(seasons, requested) {
   var wanted = Number(requested);
@@ -186,10 +186,10 @@ function findSeason(seasons, requested) {
 }
 function episodeIdentityFromTitle(item) {
   var title = cleanText(item && (item.title || item.name || item.subtitle) || '');
-  var match = title.match(/S(\\d{1,3})\\s*E(\\d{1,4})/i);
+  var match = title.match(/S(\d{1,3})\s*E(\d{1,4})/i);
   if (match) return { season: Number(match[1]), episode: Number(match[2]), method: 'title-SxxExx' };
-  match = title.match(/(?:odcinek|epizod|episode)\\s*#?\\s*(\\d+)/i) ||
-    title.match(/(\\d+)\\s*\\.?(?:\\s*odc\\.?)/i);
+  match = title.match(/(?:odcinek|epizod|episode)\s*#?\s*(\d+)/i) ||
+    title.match(/(\d+)\s*\.?(?:\s*odc\.?)/i);
   return match ? { season: null, episode: Number(match[1]), method: 'title-episode-number' } : null;
 }
 function findEpisode(episodes, requested, requestedSeason) {
