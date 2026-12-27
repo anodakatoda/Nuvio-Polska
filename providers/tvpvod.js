@@ -13,7 +13,7 @@ var HEADERS = {
 };
 
 function diagnostic(message) {
-  try { console.log('[TVP VOD PL 2.2.0] ' + message); } catch (_) {}
+  try { console.log('[TVP VOD PL 2.3.0] ' + message); } catch (_) {}
 }
 function cleanText(value) {
   return String(value || '').replace(/&amp;/g, '&').replace(/&#0?39;/g, "'")
@@ -149,61 +149,92 @@ function tvpSearch(title, mediaType) {
     return matches;
   });
 }
+function romanToNumber(value) {
+  var roman = String(value || '').toUpperCase();
+  if (!/^[IVXLCDM]+$/.test(roman)) return null;
+  var map = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+  var total = 0;
+  for (var i = 0; i < roman.length; i++) {
+    var current = map[roman.charAt(i)];
+    var next = map[roman.charAt(i + 1)] || 0;
+    total += current < next ? -current : current;
+  }
+  return total > 0 ? total : null;
+}
 function getSeasonNumber(item) {
   if (!item) return null;
-  var values = [item.number, item.seasonNumber, item.ordinalNumber];
+  var values = [item.seasonNumber, item.season_number, item.number, item.ordinalNumber, item.ordinal];
   for (var i = 0; i < values.length; i++) {
     if (values[i] != null && values[i] !== '' && isFinite(Number(values[i]))) return Number(values[i]);
   }
   var title = cleanText(item.title || item.name || '');
-  var match = title.match(/(?:sezon|season|seria)\s*(\d+)/i) || title.match(/^(\d+)$/);
-  return match ? Number(match[1]) : null;
+  var match = title.match(/(?:sezon|season|seria)\\s*(\\d+)/i) ||
+    title.match(/(?:sezon|season|seria)\\s*([IVXLCDM]+)/i) || title.match(/^(\\d+)$/);
+  if (!match) return null;
+  return /^\\d+$/.test(match[1]) ? Number(match[1]) : romanToNumber(match[1]);
 }
 function findSeason(seasons, requested) {
   var wanted = Number(requested);
-  for (var i = 0; i < seasons.length; i++) {
-    if (getSeasonNumber(seasons[i]) === wanted) return seasons[i];
+  if (!Array.isArray(seasons) || !isFinite(wanted)) return null;
+  var matches = seasons.filter(function (item) { return getSeasonNumber(item) === wanted; });
+  if (matches.length !== 1) {
+    diagnostic(matches.length ? 'Ambiguous season S' + wanted + '; refusing to guess' :
+      'Season S' + wanted + ' has no explicit match');
+    return null;
   }
-  return null;
+  return matches[0];
 }
-function findEpisode(episodes, requested) {
+function episodeIdentityFromTitle(item) {
+  var title = cleanText(item && (item.title || item.name || item.subtitle) || '');
+  var match = title.match(/S(\\d{1,3})\\s*E(\\d{1,4})/i);
+  if (match) return { season: Number(match[1]), episode: Number(match[2]), method: 'title-SxxExx' };
+  match = title.match(/(?:odcinek|epizod|episode)\\s*#?\\s*(\\d+)/i) ||
+    title.match(/(\\d+)\\s*\\.?(?:\\s*odc\\.?)/i);
+  return match ? { season: null, episode: Number(match[1]), method: 'title-episode-number' } : null;
+}
+function findEpisode(episodes, requested, requestedSeason) {
   var wanted = Number(requested);
+  var wantedSeason = Number(requestedSeason);
   if (!isFinite(wanted) || wanted < 1 || !Array.isArray(episodes)) return null;
 
-  // Prefer an explicitly season-local number when TVP provides one.
-  var localMatches = episodes.filter(function (item) {
-    return item && item.seasonEpisodeNumber != null &&
-      Number(item.seasonEpisodeNumber) === wanted;
-  });
-  if (localMatches.length === 1) {
-    return { item: localMatches[0], method: 'seasonEpisodeNumber' };
-  }
-  if (localMatches.length > 1) {
-    diagnostic('Ambiguous seasonEpisodeNumber=' + wanted + '; refusing to guess');
-    return null;
-  }
-
-  // TVP's episode API exposes "number" as the episode number. The API list
-  // can be returned newest-first, so derive the season-local position from
-  // the numeric order, never from the raw response order.
-  var numbered = episodes.filter(function (item) {
-    return item && item.number != null && item.number !== '' &&
-      isFinite(Number(item.number));
-  });
-  if (numbered.length !== episodes.length || numbered.length < wanted) {
-    diagnostic('Cannot map episode safely: missing TVP episode numbers');
-    return null;
-  }
-  numbered.sort(function (a, b) {
-    return Number(a.number) - Number(b.number);
-  });
-  for (var i = 1; i < numbered.length; i++) {
-    if (Number(numbered[i - 1].number) === Number(numbered[i].number)) {
-      diagnostic('Cannot map episode safely: duplicate TVP episode number ' + numbered[i].number);
+  var fields = ['seasonEpisodeNumber', 'episodeNumber', 'episode_number', 'episode', 'number'];
+  for (var f = 0; f < fields.length; f++) {
+    var field = fields[f];
+    var matches = episodes.filter(function (item) {
+      if (!item || item[field] == null || item[field] === '' || !isFinite(Number(item[field]))) return false;
+      if (Number(item[field]) !== wanted) return false;
+      var identity = episodeIdentityFromTitle(item);
+      return !(identity && identity.season != null && isFinite(wantedSeason) &&
+        identity.season !== wantedSeason);
+    });
+    if (matches.length === 1) {
+      diagnostic('Episode matched by explicit ' + field + '=' + wanted);
+      return { item: matches[0], method: field };
+    }
+    if (matches.length > 1) {
+      diagnostic('Ambiguous episode ' + wanted + ' in field ' + field + '; refusing to guess');
       return null;
     }
   }
-  return { item: numbered[wanted - 1], method: 'sorted-TV-number-season-order' };
+
+  var titleMatches = episodes.filter(function (item) {
+    var identity = episodeIdentityFromTitle(item);
+    return identity && identity.episode === wanted &&
+      (identity.season == null || !isFinite(wantedSeason) || identity.season === wantedSeason);
+  });
+  if (titleMatches.length === 1) {
+    var identity = episodeIdentityFromTitle(titleMatches[0]);
+    diagnostic('Episode matched by title metadata: ' + identity.method);
+    return { item: titleMatches[0], method: identity.method };
+  }
+  if (titleMatches.length > 1) {
+    diagnostic('Ambiguous title-based episode ' + wanted + '; refusing to guess');
+    return null;
+  }
+
+  diagnostic('No explicit identity for S' + requestedSeason + 'E' + wanted +
+    '; positional fallback disabled to prevent wrong episode playback');
+  return null;
 }
 function getSerialEpisode(serialId, seasonNumber, episodeNumber) {
   var base = TVP_API + '/vods/serials/' + encodeURIComponent(serialId);
@@ -221,7 +252,7 @@ function getSerialEpisode(serialId, seasonNumber, episodeNumber) {
       return getJson(base + '/seasons/' + encodeURIComponent(season.id) + '/episodes' + query)
         .then(function (episodeData) {
           var episodes = asArray(episodeData);
-          var result = findEpisode(episodes, episodeNumber);
+          var result = findEpisode(episodes, episodeNumber, seasonNumber);
           if (!result || !result.item || !result.item.id) {
             diagnostic('Episode not found: S' + seasonNumber + 'E' + episodeNumber +
               '; episodes returned=' + episodes.length);
