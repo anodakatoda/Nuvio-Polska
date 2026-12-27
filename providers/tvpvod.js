@@ -7,7 +7,7 @@ var TVP_API = 'https://vod.tvp.pl/api/products';
 var TMDB_WEB = 'https://www.themoviedb.org';
 var TMDB_API = 'https://api.themoviedb.org/3';
 var REQUEST_ATTEMPTS = 2;
-var SCRAPER_VERSION = '2.5.2';
+var SCRAPER_VERSION = '2.5.3';
 var HEADERS = {
   'Referer': 'https://vod.tvp.pl/',
   'Accept': 'application/json, text/plain, */*'
@@ -424,36 +424,32 @@ function playlistStreams(videoId, title) {
     });
     if (!candidates.length) return [];
 
-    // Inspect every candidate: a labelled URL may still be a master playlist.
-    // Prefer a master manifest so the player, not the scraper, selects bitrate.
+    // Preserve every usable HLS source as in 2.3.0. Sort adaptive master
+    // playlists first, then fixed sources from highest to lowest quality.
     return Promise.all(candidates.map(inspectHlsManifest)).then(function (ranked) {
       ranked.sort(function (a, b) {
         return Number(!!b.isMaster) - Number(!!a.isMaster) ||
           b.score - a.score || (b.bandwidth || 0) - (a.bandwidth || 0) || a.index - b.index;
       });
-      var selected = ranked[0], source = selected.source;
-      var label = selected.isMaster ? 'HLS adaptive' :
-        (typeof source === 'object' && source ?
-          (source.label || source.quality || source.resolution || (selected.score ? selected.score + 'p' : 'HLS')) :
-          (selected.score ? selected.score + 'p' : 'HLS'));
-      if (selected.isMaster) {
-        diagnostic('Adaptive HLS master manifest selected; quality selection delegated to player');
-      } else if (ranked.length > 1 && selected.score === 0 && !selected.bandwidth) {
-        diagnostic('HLS sources could not be ranked; retaining TVP order');
-      } else if (ranked.length > 1) {
-        diagnostic('Selected highest fixed HLS source: ' + label +
-          (selected.bandwidth ? ', bandwidth=' + selected.bandwidth : ''));
-      }
-      diagnostic('Playlist result: HLS entries=' + hls.length + ', usable=' + ranked.length +
-        ', master manifests=' + ranked.filter(function (entry) { return !!entry.isMaster; }).length +
-        ', selected=1');
-      return [{
-        name: 'TVP VOD PL',
-        title: cleanText(title) + ' — ' + cleanText(label),
-        url: selected.src,
-        quality: String(label),
-        headers: HEADERS
-      }];
+      var streams = ranked.map(function (candidate) {
+        var source = candidate.source;
+        var label = candidate.isMaster ? 'HLS adaptive' :
+          (typeof source === 'object' && source ?
+            (source.label || source.quality || source.resolution ||
+              (candidate.score ? candidate.score + 'p' : 'HLS')) :
+            (candidate.score ? candidate.score + 'p' : 'HLS'));
+        return {
+          name: 'TVP VOD PL',
+          title: cleanText(title) + ' — ' + cleanText(label),
+          url: candidate.src,
+          quality: String(label),
+          headers: HEADERS
+        };
+      });
+      diagnostic('Playlist result: HLS entries=' + hls.length + ', usable=' + streams.length +
+        ', adaptive masters=' + ranked.filter(function (entry) { return !!entry.isMaster; }).length +
+        ', returned=all');
+      return streams;
     });
   });
 }
