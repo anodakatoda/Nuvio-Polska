@@ -1,0 +1,122 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const providerCode = fs.readFileSync(require('node:path').join(__dirname, '../providers/tvpvod.js'), 'utf8');
+
+function createProvider(handler) {
+  const module = { exports: {} };
+  const sandbox = {
+    module,
+    exports: module.exports,
+    console: { log() {}, error() {}, warn() {} },
+    fetch: async (url) => {
+      const result = await handler(String(url));
+      return {
+        ok: true,
+        status: 200,
+        json: async () => result,
+        text: async () => result
+      };
+    }
+  };
+  vm.runInNewContext(providerCode, sandbox, { timeout: 3000 });
+  return module.exports.getStreams;
+}
+
+function tmdbPage(title) {
+  return '<html><head><meta property="og:title" content="' + title + '"></head></html>';
+}
+
+function tvpUrl(path) {
+  return 'https://vod.tvp.pl/api/products' + path;
+}
+
+test('TVP number is authoritative over conflicting episodeNumber', async () => {
+  let selectedPlaylist = '';
+  const getStreams = createProvider(async (url) => {
+    if (url.includes('themoviedb.org/tv/')) return tmdbPage('Ranczo (TV Series 2006–2009)');
+    if (url.includes('/vods/search/SERIAL')) return { items: [{ id: 316445, title: 'Ranczo' }] };
+    if (url === tvpUrl('/vods/serials/316445?lang=pl&platform=BROWSER')) return { title: 'Ranczo' };
+    if (url === tvpUrl('/vods/serials/316445/seasons?lang=pl&platform=BROWSER')) return [{ id: 1, title: 'Sezon 1' }];
+    if (url === tvpUrl('/vods/serials/316445/seasons/1/episodes?lang=pl&platform=BROWSER')) {
+      return [
+        { id: 100, title: 'Odcinek A', number: 2, episodeNumber: 1 },
+        { id: 101, title: 'Odcinek B', number: 1, episodeNumber: 2 }
+      ];
+    }
+    if (url.includes('/101/videos/playlist')) {
+      selectedPlaylist = '101';
+      return { sources: { HLS: [{ src: 'https://cdn.example/101/master.m3u8', label: '1080p' }] } };
+    }
+    if (url.includes('/100/videos/playlist')) throw new Error('Wrong episode selected');
+    throw new Error('Unexpected URL: ' + url);
+  });
+  const streams = await getStreams('123', 'tv', 1, 1);
+  assert.equal(selectedPlaylist, '101');
+  assert.equal(streams.length, 1);
+  assert.match(streams[0].url, /101/);
+});
+
+test('duplicate episode numbers fail closed', async () => {
+  const getStreams = createProvider(async (url) => {
+    if (url.includes('themoviedb.org/tv/')) return tmdbPage('Ranczo (TV Series 2006–2009)');
+    if (url.includes('/vods/search/SERIAL')) return { items: [{ id: 316445, title: 'Ranczo' }] };
+    if (url.includes('/vods/serials/316445?')) return { title: 'Ranczo' };
+    if (url.includes('/seasons?')) return [{ id: 1, title: 'Sezon 1' }];
+    if (url.includes('/episodes?')) return [
+      { id: 100, title: 'Odcinek A', number: 1 },
+      { id: 101, title: 'Odcinek B', number: 1 }
+    ];
+    throw new Error('No playlist should be requested: ' + url);
+  });
+  assert.deepEqual(await getStreams('123', 'tv', 1, 1), []);
+});
+
+test('duplicate serial titles without verified year fail closed', async () => {
+  const getStreams = createProvider(async (url) => {
+    if (url.includes('themoviedb.org/tv/')) return tmdbPage('Ranczo (TV Series)');
+    if (url.includes('/vods/search/SERIAL')) return {
+      items: [{ id: 1, title: 'Ranczo' }, { id: 2, title: 'Ranczo' }]
+    };
+    if (url.includes('/vods/serials/1?') || url.includes('/vods/serials/2?')) return { title: 'Ranczo' };
+    throw new Error('No season or playlist should be requested: ' + url);
+  });
+  assert.deepEqual(await getStreams('123', 'tv', 1, 1), []);
+});
+
+test('nested DRM metadata is rejected', async () => {
+  const getStreams = createProvider(async (url) => {
+    if (url.includes('themoviedb.org/movie/')) return tmdbPage('Przykladowy film (2020)');
+    if (url.includes('/vods/search/VOD')) return { items: [{ id: 501, title: 'Przykladowy film' }] };
+    if (url.includes('/vods/501?')) return { productionYear: 2020 };
+    if (url.includes('/501/videos/playlist')) return {
+      security: { protection: { type: 'widevine' } },
+      sources: { HLS: [{ src: 'https://cdn.example/protected.m3u8', label: '1080p' }] }
+    };
+    throw new Error('Unexpected URL: ' + url);
+  });
+  assert.deepEqual(await getStreams('456', 'movie'), []);
+});
+
+test('highest labelled HLS quality is selected', async () => {
+  const getStreams = createProvider(async (url) => {
+    if (url.includes('themoviedb.org/movie/')) return tmdbPage('Przykladowy film (2020)');
+    if (url.includes('/vods/search/VOD')) return { items: [{ id: 501, title: 'Przykladowy film' }] };
+    if (url.includes('/vods/501?')) return { productionYear: 2020 };
+    if (url.includes('/501/videos/playlist')) return {
+      sources: { HLS: [
+        { src: 'https://cdn.example/720.m3u8', label: '720p' },
+        { src: 'https://cdn.example/2160.m3u8', label: '2160p' },
+        { src: 'https://cdn.example/1080.m3u8', label: '1080p' }
+      ] }
+    };
+    throw new Error('Unexpected URL: ' + url);
+  });
+  const streams = await getStreams('456', 'movie');
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0].url, 'https://cdn.example/2160.m3u8');
+});
