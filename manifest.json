@@ -1,6 +1,6 @@
 {
   "name": "TVP VOD PL",
-  "version": "2.5.3",
+  "version": "2.6.0",
   "description": "Dostawca publicznie dostępnych materiałów wideo w języku polskim dla Nuvio.",
   "author": "anodakatoda",
   "scrapers": [
@@ -8,7 +8,7 @@
       "id": "tvp-vod-pl",
       "name": "TVP VOD PL",
       "description": "Wyszukuje materiały zgodne z metadanymi filmu lub odcinka i zwraca dostępne źródła HLS.",
-      "version": "2.5.3",
+      "version": "2.6.0",
       "filename": "providers/tvpvod.js",
       "supportedTypes": [
         "movie",
