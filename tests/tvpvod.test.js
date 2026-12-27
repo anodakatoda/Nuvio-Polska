@@ -120,3 +120,24 @@ test('highest labelled HLS quality is selected', async () => {
   assert.equal(streams.length, 1);
   assert.equal(streams[0].url, 'https://cdn.example/2160.m3u8');
 });
+
+test('unlabelled HLS manifests are ranked by master-playlist resolution', async () => {
+  const getStreams = createProvider(async (url) => {
+    if (url.includes('themoviedb.org/movie/')) return tmdbPage('Przykladowy film (2020)');
+    if (url.includes('/vods/search/VOD')) return { items: [{ id: 501, title: 'Przykladowy film' }] };
+    if (url.includes('/vods/501?')) return { productionYear: 2020 };
+    if (url.includes('/501/videos/playlist')) return {
+      sources: { HLS: [
+        { src: 'https://cdn.example/low/master.m3u8' },
+        { src: 'https://cdn.example/high/master.m3u8' }
+      ] }
+    };
+    if (url.includes('/low/master.m3u8')) return '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1500000,RESOLUTION=1280x720\nlow.m3u8';
+    if (url.includes('/high/master.m3u8')) return '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=3840x2160\nhigh.m3u8';
+    throw new Error('Unexpected URL: ' + url);
+  });
+  const streams = await getStreams('456', 'movie');
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0].url, 'https://cdn.example/high/master.m3u8');
+  assert.equal(streams[0].quality, '2160p');
+});
