@@ -159,11 +159,11 @@ test('all labelled HLS qualities are returned from highest to lowest', async () 
   });
   const streams = await getStreams('456', 'movie');
   assert.equal(streams.length, 3);
-  assert.deepEqual(streams.map((stream) => stream.url), [
+  assert.equal(streams.map((stream) => stream.url).join('|'), [
     'https://cdn.example/2160.m3u8',
     'https://cdn.example/1080.m3u8',
     'https://cdn.example/720.m3u8'
-  ]);
+  ].join('|'));
 });
 
 test('unlabelled HLS manifests are ranked by master-playlist resolution', async () => {
