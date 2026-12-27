@@ -52,9 +52,10 @@ test('labelled adaptive HLS master is preferred over a higher fixed-quality vari
     throw new Error('Unexpected URL: ' + url);
   });
   const streams = await getStreams('456', 'movie');
-  assert.equal(streams.length, 1);
+  assert.equal(streams.length, 2);
   assert.equal(streams[0].url, masterUrl);
   assert.equal(streams[0].quality, 'HLS adaptive');
+  assert.equal(streams[1].url, 'https://cdn.example/fixed-2160.m3u8');
 });
 
 test('single labelled master manifest remains adaptive', async () => {
@@ -142,7 +143,7 @@ test('nested DRM metadata is rejected', async () => {
   assert.equal((await getStreams('456', 'movie')).length, 0);
 });
 
-test('highest labelled HLS quality is selected', async () => {
+test('all labelled HLS qualities are returned from highest to lowest', async () => {
   const getStreams = createProvider(async (url) => {
     if (url.includes('themoviedb.org/movie/')) return tmdbPage('Przykladowy film (2020)');
     if (url.includes('/vods/search/VOD')) return { items: [{ id: 501, title: 'Przykladowy film' }] };
@@ -157,8 +158,12 @@ test('highest labelled HLS quality is selected', async () => {
     throw new Error('Unexpected URL: ' + url);
   });
   const streams = await getStreams('456', 'movie');
-  assert.equal(streams.length, 1);
-  assert.equal(streams[0].url, 'https://cdn.example/2160.m3u8');
+  assert.equal(streams.length, 3);
+  assert.deepEqual(streams.map((stream) => stream.url), [
+    'https://cdn.example/2160.m3u8',
+    'https://cdn.example/1080.m3u8',
+    'https://cdn.example/720.m3u8'
+  ]);
 });
 
 test('unlabelled HLS manifests are ranked by master-playlist resolution', async () => {
@@ -177,9 +182,10 @@ test('unlabelled HLS manifests are ranked by master-playlist resolution', async 
     throw new Error('Unexpected URL: ' + url);
   });
   const streams = await getStreams('456', 'movie');
-  assert.equal(streams.length, 1);
+  assert.equal(streams.length, 2);
   assert.equal(streams[0].url, 'https://cdn.example/high/master.m3u8');
   assert.equal(streams[0].quality, 'HLS adaptive');
+  assert.equal(streams[1].url, 'https://cdn.example/low/master.m3u8');
 });
 
 test('same-title serials are disambiguated by verified premiere year', async () => {
