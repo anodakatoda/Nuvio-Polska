@@ -378,6 +378,19 @@ function qualityScore(source) {
   if (/hd/i.test(label)) return 720;
   return 0;
 }
+function inspectHlsManifest(candidate) {
+  return getText(candidate.src).then(function (manifest) {
+    var height = 0, bandwidth = 0, match;
+    var resolutions = /RESOLUTION=\\d+x(\\d+)/gi;
+    while ((match = resolutions.exec(manifest)) !== null) height = Math.max(height, Number(match[1]) || 0);
+    var bitrates = /(?:AVERAGE-)?BANDWIDTH=(\\d+)/gi;
+    while ((match = bitrates.exec(manifest)) !== null) bandwidth = Math.max(bandwidth, Number(match[1]) || 0);
+    return {
+      source: candidate.source, src: candidate.src, index: candidate.index,
+      score: candidate.score || height, bandwidth: bandwidth, inspected: true
+    };
+  }).catch(function () { return candidate; });
+}
 function playlistStreams(videoId, title) {
   var url = TVP_API + '/' + encodeURIComponent(videoId) +
     '/videos/playlist?platform=BROWSER&videoType=MOVIE';
@@ -397,22 +410,30 @@ function playlistStreams(videoId, title) {
       candidates.push({ source: source, src: src, index: index, score: qualityScore(source) });
     });
     if (!candidates.length) return [];
-    candidates.sort(function (a, b) { return b.score - a.score || a.index - b.index; });
-    var selected = candidates[0], source = selected.source;
-    var label = typeof source === 'object' && source ?
-      (source.label || source.quality || source.resolution || 'HLS adaptive') : 'HLS adaptive';
-    if (candidates.length > 1 && selected.score === 0)
-      diagnostic('Multiple unlabelled HLS manifests; using first and delegating adaptive quality to player');
-    else if (candidates.length > 1)
-      diagnostic('Selected highest labelled HLS source: ' + label);
-    diagnostic('Playlist result: HLS entries=' + hls.length + ', usable=' + candidates.length + ', selected=1');
-    return [{
-      name: 'TVP VOD PL',
-      title: cleanText(title) + ' — ' + cleanText(label),
-      url: selected.src,
-      quality: String(label),
-      headers: HEADERS
-    }];
+    var inspect = candidates.length > 1 && !candidates.some(function (candidate) { return candidate.score > 0; });
+    var rankedPromise = inspect ?
+      Promise.all(candidates.map(inspectHlsManifest)) : Promise.resolve(candidates);
+    return rankedPromise.then(function (ranked) {
+      ranked.sort(function (a, b) {
+        return b.score - a.score || (b.bandwidth || 0) - (a.bandwidth || 0) || a.index - b.index;
+      });
+      var selected = ranked[0], source = selected.source;
+      var label = typeof source === 'object' && source ?
+        (source.label || source.quality || source.resolution || (selected.score ? selected.score + 'p' : 'HLS adaptive')) :
+        (selected.score ? selected.score + 'p' : 'HLS adaptive');
+      if (ranked.length > 1 && selected.score === 0 && !selected.bandwidth)
+        diagnostic('Multiple unlabelled HLS manifests could not be ranked; retaining TVP order');
+      else if (ranked.length > 1)
+        diagnostic('Selected highest HLS source: ' + label + (selected.bandwidth ? ', bandwidth=' + selected.bandwidth : ''));
+      diagnostic('Playlist result: HLS entries=' + hls.length + ', usable=' + ranked.length + ', selected=1');
+      return [{
+        name: 'TVP VOD PL',
+        title: cleanText(title) + ' — ' + cleanText(label),
+        url: selected.src,
+        quality: String(label),
+        headers: HEADERS
+      }];
+    });
   });
 }
 function safePlaylist(videoId, title) {
