@@ -6,7 +6,7 @@ Lokalny scraper źródeł TVP VOD dla Nuvio. Po otwarciu filmu lub odcinka seria
 
 - Pobiera polski tytuł i rok premiery z TMDB API; w razie błędu odczytuje je z publicznej strony TMDB.
 - Dla filmów weryfikuje rok w metadanych TVP; nie wybiera niejednoznacznych kandydatów bez potwierdzonego roku.
-- Zwraca jeden najlepszy oznaczony jakościowo wariant HLS; dla manifestu adaptacyjnego wybór jakości pozostawia playerowi.
+- Preferuje master playlist HLS Adaptive i pozostawia wybór wariantu playerowi; gdy master playlist nie jest dostępny, wybiera najwyższą rozpoznaną jakość stałego źródła.
 - Wyszukuje w TVP VOD i stosuje ścisłe dopasowanie tytułu, z obsługą wariantu kończącego się na `.pl`.
 - Dla seriali dopasowuje sezon po jego jawnej numeracji, a odcinek po dostępnych polach numeracji sezonowej lub oznaczeniu w tytule (np. S18E10). Nie wybiera odcinka wyłącznie na podstawie pozycji na liście.
 - Obsługuje kilka znanych wariantów struktury odpowiedzi tablicowych API TVP.
@@ -32,7 +32,7 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 
 ## Historia wersji
 
-### 2.5.1
+### 2.5.2\n- Zmieniono wybór HLS: scraper sprawdza każdy manifest, również oznaczony jako `1080p` lub inną jakość. Master playlist jest preferowany nad stałymi wariantami, aby zachować adaptacyjny dobór jakości przez player.\n- Dodano testy regresyjne dla master playlist oznaczonego etykietą jakości oraz pojedynczego master playlist.\n\n### 2.5.1
 - Przywrócono kontekstową obsługę pola `number` jako numeru sezonu wyłącznie w odpowiedzi endpointu listy sezonów TVP; nie zmienia to mapowania numerów odcinków.
 - Dodano test regresyjny dla serialu z sezonem oznaczonym polem `number` i tytułem bez numeru.
 
@@ -65,7 +65,7 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 ### 1.2.4
 - Poprawiono awaryjny wybór odcinka na podstawie pozycji na liście sezonu. Użytkownik potwierdził odtwarzanie m.in. dla Rodzinka.pl, sezon 18, odcinek 10.
 
-## Status weryfikacji 2.5.1 / 2.5.0
+## Status weryfikacji 2.5.2 / 2.5.1 / 2.5.0
 
 - [x] Zmiana kolejności numeracji odcinków na pierwszeństwo pola TVP `number`.
 - [x] Ograniczenie identyfikacji sezonu do jawnych pól i tytułu.
