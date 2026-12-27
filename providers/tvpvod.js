@@ -7,7 +7,7 @@ var TVP_API = 'https://vod.tvp.pl/api/products';
 var TMDB_WEB = 'https://www.themoviedb.org';
 var TMDB_API = 'https://api.themoviedb.org/3';
 var REQUEST_ATTEMPTS = 2;
-var SCRAPER_VERSION = '2.5.1';
+var SCRAPER_VERSION = '2.5.2';
 var HEADERS = {
   'Referer': 'https://vod.tvp.pl/',
   'Accept': 'application/json, text/plain, */*'
@@ -388,15 +388,21 @@ function qualityScore(source) {
 function inspectHlsManifest(candidate) {
   return getText(candidate.src).then(function (manifest) {
     var height = 0, bandwidth = 0, match;
-    var resolutions = /RESOLUTION=\d+x(\d+)/gi;
+    var resolutions = /RESOLUTION=\\d+x(\\d+)/gi;
     while ((match = resolutions.exec(manifest)) !== null) height = Math.max(height, Number(match[1]) || 0);
-    var bitrates = /(?:AVERAGE-)?BANDWIDTH=(\d+)/gi;
+    var bitrates = /(?:AVERAGE-)?BANDWIDTH=(\\d+)/gi;
     while ((match = bitrates.exec(manifest)) !== null) bandwidth = Math.max(bandwidth, Number(match[1]) || 0);
+    var isMaster = /#EXT-X-STREAM-INF\\s*:/i.test(manifest);
     return {
       source: candidate.source, src: candidate.src, index: candidate.index,
-      score: candidate.score || height, bandwidth: bandwidth, inspected: true
+      score: candidate.score || height, bandwidth: bandwidth,
+      isMaster: isMaster, inspected: true
     };
-  }).catch(function () { return candidate; });
+  }).catch(function (error) {
+    diagnostic('HLS manifest inspection failed for source #' + (candidate.index + 1) +
+      ': ' + (error && error.message ? error.message : String(error)));
+    return candidate;
+  });
 }
 function playlistStreams(videoId, title) {
   var url = TVP_API + '/' + encodeURIComponent(videoId) +
@@ -417,22 +423,30 @@ function playlistStreams(videoId, title) {
       candidates.push({ source: source, src: src, index: index, score: qualityScore(source) });
     });
     if (!candidates.length) return [];
-    var inspect = candidates.length > 1 && !candidates.some(function (candidate) { return candidate.score > 0; });
-    var rankedPromise = inspect ?
-      Promise.all(candidates.map(inspectHlsManifest)) : Promise.resolve(candidates);
-    return rankedPromise.then(function (ranked) {
+
+    // Inspect every candidate: a labelled URL may still be a master playlist.
+    // Prefer a master manifest so the player, not the scraper, selects bitrate.
+    return Promise.all(candidates.map(inspectHlsManifest)).then(function (ranked) {
       ranked.sort(function (a, b) {
-        return b.score - a.score || (b.bandwidth || 0) - (a.bandwidth || 0) || a.index - b.index;
+        return Number(!!b.isMaster) - Number(!!a.isMaster) ||
+          b.score - a.score || (b.bandwidth || 0) - (a.bandwidth || 0) || a.index - b.index;
       });
       var selected = ranked[0], source = selected.source;
-      var label = typeof source === 'object' && source ?
-        (source.label || source.quality || source.resolution || (selected.score ? selected.score + 'p' : 'HLS adaptive')) :
-        (selected.score ? selected.score + 'p' : 'HLS adaptive');
-      if (ranked.length > 1 && selected.score === 0 && !selected.bandwidth)
-        diagnostic('Multiple unlabelled HLS manifests could not be ranked; retaining TVP order');
-      else if (ranked.length > 1)
-        diagnostic('Selected highest HLS source: ' + label + (selected.bandwidth ? ', bandwidth=' + selected.bandwidth : ''));
-      diagnostic('Playlist result: HLS entries=' + hls.length + ', usable=' + ranked.length + ', selected=1');
+      var label = selected.isMaster ? 'HLS adaptive' :
+        (typeof source === 'object' && source ?
+          (source.label || source.quality || source.resolution || (selected.score ? selected.score + 'p' : 'HLS')) :
+          (selected.score ? selected.score + 'p' : 'HLS'));
+      if (selected.isMaster) {
+        diagnostic('Adaptive HLS master manifest selected; quality selection delegated to player');
+      } else if (ranked.length > 1 && selected.score === 0 && !selected.bandwidth) {
+        diagnostic('HLS sources could not be ranked; retaining TVP order');
+      } else if (ranked.length > 1) {
+        diagnostic('Selected highest fixed HLS source: ' + label +
+          (selected.bandwidth ? ', bandwidth=' + selected.bandwidth : ''));
+      }
+      diagnostic('Playlist result: HLS entries=' + hls.length + ', usable=' + ranked.length +
+        ', master manifests=' + ranked.filter(function (entry) { return !!entry.isMaster; }).length +
+        ', selected=1');
       return [{
         name: 'TVP VOD PL',
         title: cleanText(title) + ' — ' + cleanText(label),
