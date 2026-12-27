@@ -6,7 +6,7 @@ Lokalny scraper źródeł TVP VOD dla Nuvio. Po otwarciu filmu lub odcinka seria
 
 - Pobiera polski tytuł i rok premiery z TMDB API; w razie błędu odczytuje je z publicznej strony TMDB.
 - Dla filmów weryfikuje rok w metadanych TVP; nie wybiera niejednoznacznych kandydatów bez potwierdzonego roku.
-- Preferuje master playlist HLS Adaptive i pozostawia wybór wariantu playerowi; gdy master playlist nie jest dostępny, wybiera najwyższą rozpoznaną jakość stałego źródła.
+- Zwraca wszystkie poprawne źródła HLS (jak w 2.3.0), sortując master playlist HLS Adaptive na początku, a stałe jakości od najwyższej do najniższej.
 - Wyszukuje w TVP VOD i stosuje ścisłe dopasowanie tytułu, z obsługą wariantu kończącego się na `.pl`.
 - Dla seriali dopasowuje sezon po jego jawnej numeracji, a odcinek po dostępnych polach numeracji sezonowej lub oznaczeniu w tytule (np. S18E10). Nie wybiera odcinka wyłącznie na podstawie pozycji na liście.
 - Obsługuje kilka znanych wariantów struktury odpowiedzi tablicowych API TVP.
@@ -32,7 +32,7 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 
 ## Historia wersji
 
-### 2.5.2
+### 2.5.3\n- Przywrócono zwracanie wszystkich poprawnych źródeł HLS zamiast odrzucania ich do jednego adresu. Kolejność: master playlist HLS Adaptive, następnie stałe warianty od najwyższej jakości. To odwraca ryzykowną zmianę z 2.4.0, która ograniczyła wynik do jednego źródła.\n- Dodano/zmieniono testy sprawdzające zachowanie wielu źródeł i kolejność adaptive-first.\n\n### 2.5.2
 - Zmieniono wybór HLS: scraper sprawdza każdy manifest, również oznaczony jako `1080p` lub inną jakość. Master playlist jest preferowany nad stałymi wariantami, aby zachować adaptacyjny dobór jakości przez player.
 - Dodano testy regresyjne dla master playlist oznaczonego etykietą jakości oraz pojedynczego master playlist.
 
