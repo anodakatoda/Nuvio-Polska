@@ -189,10 +189,10 @@ function episodeIdentityFromTitle(item) {
   var candidates = [item.title, item.name, item.subtitle, item.description];
   for (var i = 0; i < candidates.length; i++) {
     var title = cleanText(candidates[i] || '');
-    var match = title.match(/S(\\d{1,3})\\s*E(\\d{1,4})/i);
+    var match = title.match(/S(\d{1,3})\s*E(\d{1,4})/i);
     if (match) return { season: Number(match[1]), episode: Number(match[2]), method: 'title-SxxExx' };
-    match = title.match(/(?:odcinek|epizod|episode)\\s*#?\\s*(\\d+)/i) ||
-      title.match(/(\\d+)\\s*\\.?(?:\\s*odc\\.?)/i);
+    match = title.match(/(?:odcinek|epizod|episode)\s*#?\s*(\d+)/i) ||
+      title.match(/(\d+)\s*\.?(?:\s*odc\.?)/i);
     if (match) return { season: null, episode: Number(match[1]), method: 'title-episode-number' };
   }
   return null;
