@@ -7,7 +7,7 @@ var TVP_API = 'https://vod.tvp.pl/api/products';
 var TMDB_WEB = 'https://www.themoviedb.org';
 var TMDB_API = 'https://api.themoviedb.org/3';
 var REQUEST_ATTEMPTS = 2;
-var SCRAPER_VERSION = '2.5.3';
+var SCRAPER_VERSION = '2.6.0';
 var HEADERS = {
   'Referer': 'https://vod.tvp.pl/',
   'Accept': 'application/json, text/plain, */*'
@@ -268,17 +268,39 @@ function findEpisode(episodes, requested, requestedSeason) {
   var wantedSeason = Number(requestedSeason);
   if (!isFinite(wanted) || wanted < 1 || !Array.isArray(episodes)) return null;
 
-  // Use the first populated field in authority order. Never fall through from
-  // a populated season-local field to a weaker/global number after no match.
-  /* TVP's `number` is the episode_number field in the independently maintained yt-dlp extractor. */
-  var fields = ['number', 'seasonEpisodeNumber', 'episodeNumber', 'episode_number', 'episode'];
-  for (var f = 0; f < fields.length; f++) {
-    var field = fields[f];
+  // Prefer an explicitly season-local number. TVP's generic "number" can
+  // be a season-local number OR a series-wide ordinal, depending on endpoint.
+  var localFields = ['seasonEpisodeNumber', 'season_episode_number'];
+  for (var f = 0; f < localFields.length; f++) {
+    var localField = localFields[f];
+    var hasLocal = episodes.some(function (item) {
+      return item && item[localField] != null && item[localField] !== '' &&
+        isFinite(Number(item[localField]));
+    });
+    if (!hasLocal) continue;
+    var localMatches = episodes.filter(function (item) {
+      return item && item[localField] != null && item[localField] !== '' &&
+        isFinite(Number(item[localField])) && Number(item[localField]) === wanted;
+    });
+    if (localMatches.length === 1) {
+      diagnostic('Episode matched by explicit season-local ' + localField + '=' + wanted);
+      return { item: localMatches[0], method: localField };
+    }
+    diagnostic(localMatches.length > 1 ?
+      'Ambiguous season-local episode ' + wanted + '; refusing to guess' :
+      'Season-local field ' + localField + ' has no match for episode ' + wanted);
+    return null;
+  }
+
+  // First try TVP's explicit numeric fields. Keep "number" ahead of generic
+  // episodeNumber because it is the field used by TVP's episode endpoint.
+  var fields = ['number', 'episodeNumber', 'episode_number', 'episode'];
+  for (var j = 0; j < fields.length; j++) {
+    var field = fields[j];
     var hasField = episodes.some(function (item) {
       return item && item[field] != null && item[field] !== '' && isFinite(Number(item[field]));
     });
     if (!hasField) continue;
-
     var matches = episodes.filter(function (item) {
       if (!item || item[field] == null || item[field] === '' || !isFinite(Number(item[field]))) return false;
       if (Number(item[field]) !== wanted) return false;
@@ -294,8 +316,6 @@ function findEpisode(episodes, requested, requestedSeason) {
       diagnostic('Ambiguous episode ' + wanted + ' in field ' + field + '; refusing to guess');
       return null;
     }
-    diagnostic('Field ' + field + ' is populated but has no match for episode ' + wanted);
-    break;
   }
 
   var titleMatches = episodes.filter(function (item) {
@@ -313,8 +333,28 @@ function findEpisode(episodes, requested, requestedSeason) {
     return null;
   }
 
-  diagnostic('No explicit identity for S' + requestedSeason + 'E' + wanted +
-    '; positional fallback disabled to prevent wrong episode playback');
+  // Compatibility fallback from 2.2.0: the endpoint is already scoped to
+  // one season, but its "number" may be a series-wide ordinal. Sort by that
+  // number instead of trusting response order. Require complete, unique IDs.
+  var numbered = episodes.filter(function (item) {
+    return item && item.number != null && item.number !== '' && isFinite(Number(item.number));
+  });
+  if (numbered.length === episodes.length && numbered.length >= wanted) {
+    numbered.sort(function (a, b) { return Number(a.number) - Number(b.number); });
+    for (var k = 1; k < numbered.length; k++) {
+      if (Number(numbered[k - 1].number) === Number(numbered[k].number)) {
+        diagnostic('Cannot use sorted fallback: duplicate TVP number ' + numbered[k].number);
+        return null;
+      }
+    }
+    var selected = numbered[wanted - 1];
+    diagnostic('Episode matched by sorted TVP number position (2.2-compatible): S' +
+      requestedSeason + 'E' + wanted + ', TVP number=' + selected.number);
+    return { item: selected, method: 'sorted-number-position' };
+  }
+
+  diagnostic('No safe identity for S' + requestedSeason + 'E' + wanted +
+    '; refusing to guess an episode');
   return null;
 }
 function getSerialEpisode(serialId, seasonNumber, episodeNumber) {
