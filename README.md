@@ -10,7 +10,7 @@ Lokalny scraper źródeł TVP VOD dla Nuvio. Po otwarciu filmu lub odcinka seria
 - Wyszukuje w TVP VOD i stosuje ścisłe dopasowanie tytułu, z obsługą wariantu kończącego się na `.pl`.
 - Dla seriali dopasowuje sezon po jego jawnej numeracji, a odcinek po dostępnych polach numeracji sezonowej lub oznaczeniu w tytule (np. S18E10). Nie wybiera odcinka wyłącznie na podstawie pozycji na liście.
 - Obsługuje kilka znanych wariantów struktury odpowiedzi tablicowych API TVP.
-- Ponawia raz żądania zakończone błędem sieciowym, HTTP 408/429 lub 5xx.
+- Ponawia raz błędy sieciowe oraz HTTP 408 i 5xx; nie ponawia HTTP 429, aby nie zwiększać obciążenia podczas limitowania.
 - Błędy pojedynczego kandydata lub playlisty nie blokują pozostałych dopasowań.
 - Zwraca unikalne adresy HTTPS HLS i odrzuca odpowiedzi z rozpoznanymi wskaźnikami DRM.
 
