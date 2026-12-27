@@ -47,8 +47,8 @@ test('labelled adaptive HLS master is preferred over a higher fixed-quality vari
         { src: masterUrl, label: '1080p' }
       ] }
     };
-    if (url === masterUrl) return '#EXTM3U\\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=3840x2160\\nhigh.m3u8';
-    if (url.includes('fixed-2160.m3u8')) return '#EXTM3U\\n#EXTINF:6,\\nsegment.ts';
+    if (url === masterUrl) return '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=3840x2160\nhigh.m3u8';
+    if (url.includes('fixed-2160.m3u8')) return '#EXTM3U\n#EXTINF:6,\nsegment.ts';
     throw new Error('Unexpected URL: ' + url);
   });
   const streams = await getStreams('456', 'movie');
@@ -66,7 +66,7 @@ test('single labelled master manifest remains adaptive', async () => {
     if (url.includes('/501/videos/playlist')) return {
       sources: { HLS: [{ src: masterUrl, label: '1080p' }] }
     };
-    if (url === masterUrl) return '#EXTM3U\\n#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080\\nvariant.m3u8';
+    if (url === masterUrl) return '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080\nvariant.m3u8';
     throw new Error('Unexpected URL: ' + url);
   });
   const streams = await getStreams('456', 'movie');
