@@ -73,7 +73,7 @@ test('duplicate episode numbers fail closed', async () => {
     ];
     throw new Error('No playlist should be requested: ' + url);
   });
-  assert.deepEqual(await getStreams('123', 'tv', 1, 1), []);
+  assert.equal((await getStreams('123', 'tv', 1, 1)).length, 0);
 });
 
 test('duplicate serial titles without verified year fail closed', async () => {
@@ -85,7 +85,7 @@ test('duplicate serial titles without verified year fail closed', async () => {
     if (url.includes('/vods/serials/1?') || url.includes('/vods/serials/2?')) return { title: 'Ranczo' };
     throw new Error('No season or playlist should be requested: ' + url);
   });
-  assert.deepEqual(await getStreams('123', 'tv', 1, 1), []);
+  assert.equal((await getStreams('123', 'tv', 1, 1)).length, 0);
 });
 
 test('nested DRM metadata is rejected', async () => {
@@ -99,7 +99,7 @@ test('nested DRM metadata is rejected', async () => {
     };
     throw new Error('Unexpected URL: ' + url);
   });
-  assert.deepEqual(await getStreams('456', 'movie'), []);
+  assert.equal((await getStreams('456', 'movie')).length, 0);
 });
 
 test('highest labelled HLS quality is selected', async () => {
