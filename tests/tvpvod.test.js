@@ -164,3 +164,27 @@ test('same-title serials are disambiguated by verified premiere year', async () 
   assert.equal(selectedSerial, '2');
   assert.equal(streams.length, 1);
 });
+
+test('season-list number field is accepted when title has no season number', async () => {
+  let selectedPlaylist = '';
+  const getStreams = createProvider(async (url) => {
+    if (url.includes('themoviedb.org/tv/')) return tmdbPage('Rodzinka.pl (TV Series 2011–2026)');
+    if (url.includes('/vods/search/SERIAL')) return { items: [{ id: 700, title: 'Rodzinka.pl' }] };
+    if (url.includes('/vods/serials/700?')) return { title: 'Rodzinka.pl' };
+    if (url.includes('/vods/serials/700/seasons?')) {
+      return [{ id: 19, title: 'Sezon', number: 19 }];
+    }
+    if (url.includes('/vods/serials/700/seasons/19/episodes?')) {
+      return [{ id: 1905, title: 'Odcinek 5', number: 5 }];
+    }
+    if (url.includes('/1905/videos/playlist')) {
+      selectedPlaylist = '1905';
+      return { sources: { HLS: [{ src: 'https://cdn.example/rodzinka-s19e5.m3u8', label: '1080p' }] } };
+    }
+    throw new Error('Unexpected URL: ' + url);
+  });
+  const streams = await getStreams('123', 'tv', 19, 5);
+  assert.equal(selectedPlaylist, '1905');
+  assert.equal(streams.length, 1);
+  assert.match(streams[0].url, /rodzinka-s19e5/);
+});
