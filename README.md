@@ -32,7 +32,11 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 
 ## Historia wersji
 
-### 2.5.3\n- Przywrócono zwracanie wszystkich poprawnych źródeł HLS zamiast odrzucania ich do jednego adresu. Kolejność: master playlist HLS Adaptive, następnie stałe warianty od najwyższej jakości. To odwraca ryzykowną zmianę z 2.4.0, która ograniczyła wynik do jednego źródła.\n- Dodano/zmieniono testy sprawdzające zachowanie wielu źródeł i kolejność adaptive-first.\n\n### 2.5.2
+### 2.5.3
+- Przywrócono zwracanie wszystkich poprawnych źródeł HLS zamiast odrzucania ich do jednego adresu. Kolejność: master playlist HLS Adaptive, następnie stałe warianty od najwyższej jakości. To odwraca ryzykowną zmianę z 2.4.0, która ograniczyła wynik do jednego źródła.
+- Dodano/zmieniono testy sprawdzające zachowanie wielu źródeł i kolejność adaptive-first.
+
+### 2.5.2
 - Zmieniono wybór HLS: scraper sprawdza każdy manifest, również oznaczony jako `1080p` lub inną jakość. Master playlist jest preferowany nad stałymi wariantami, aby zachować adaptacyjny dobór jakości przez player.
 - Dodano testy regresyjne dla master playlist oznaczonego etykietą jakości oraz pojedynczego master playlist.
 
