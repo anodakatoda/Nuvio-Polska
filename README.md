@@ -32,7 +32,11 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 
 ## Historia wersji
 
-### 2.5.2\n- Zmieniono wybór HLS: scraper sprawdza każdy manifest, również oznaczony jako `1080p` lub inną jakość. Master playlist jest preferowany nad stałymi wariantami, aby zachować adaptacyjny dobór jakości przez player.\n- Dodano testy regresyjne dla master playlist oznaczonego etykietą jakości oraz pojedynczego master playlist.\n\n### 2.5.1
+### 2.5.2
+- Zmieniono wybór HLS: scraper sprawdza każdy manifest, również oznaczony jako `1080p` lub inną jakość. Master playlist jest preferowany nad stałymi wariantami, aby zachować adaptacyjny dobór jakości przez player.
+- Dodano testy regresyjne dla master playlist oznaczonego etykietą jakości oraz pojedynczego master playlist.
+
+### 2.5.1
 - Przywrócono kontekstową obsługę pola `number` jako numeru sezonu wyłącznie w odpowiedzi endpointu listy sezonów TVP; nie zmienia to mapowania numerów odcinków.
 - Dodano test regresyjny dla serialu z sezonem oznaczonym polem `number` i tytułem bez numeru.
 
