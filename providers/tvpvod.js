@@ -388,11 +388,11 @@ function qualityScore(source) {
 function inspectHlsManifest(candidate) {
   return getText(candidate.src).then(function (manifest) {
     var height = 0, bandwidth = 0, match;
-    var resolutions = /RESOLUTION=\\d+x(\\d+)/gi;
+    var resolutions = /RESOLUTION=\d+x(\d+)/gi;
     while ((match = resolutions.exec(manifest)) !== null) height = Math.max(height, Number(match[1]) || 0);
-    var bitrates = /(?:AVERAGE-)?BANDWIDTH=(\\d+)/gi;
+    var bitrates = /(?:AVERAGE-)?BANDWIDTH=(\d+)/gi;
     while ((match = bitrates.exec(manifest)) !== null) bandwidth = Math.max(bandwidth, Number(match[1]) || 0);
-    var isMaster = /#EXT-X-STREAM-INF\\s*:/i.test(manifest);
+    var isMaster = /#EXT-X-STREAM-INF\s*:/i.test(manifest);
     return {
       source: candidate.source, src: candidate.src, index: candidate.index,
       score: candidate.score || height, bandwidth: bandwidth,
