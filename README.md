@@ -32,6 +32,13 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 
 ## Historia wersji
 
+### 2.6.0
+- Naprawiono mapowanie odcinków dla sezonów, w których TVP zwraca pole `number` jako numerację globalną serialu, a nie numer lokalny sezonu.
+- Przywrócono bezpieczny, kompatybilny z 2.2.0 fallback: sortowanie odcinków po numerycznym polu TVP `number` i wybór pozycji w obrębie pobranego sezonu. Nie jest używana surowa kolejność odpowiedzi.
+- Zachowano pierwszeństwo jawnego pola sezonowego, dopasowanie po numerze i tytule oraz odmowę wyboru przy duplikatach.
+- Zachowano wszystkie źródła HLS, z HLS Adaptive na początku i pozostałymi jakościami w kolejności malejącej.
+- Nie zmieniono zasad odrzucania DRM ani dopasowywania tytułów.
+
 ### 2.5.3
 - Przywrócono zwracanie wszystkich poprawnych źródeł HLS zamiast odrzucania ich do jednego adresu. Kolejność: master playlist HLS Adaptive, następnie stałe warianty od najwyższej jakości. To odwraca ryzykowną zmianę z 2.4.0, która ograniczyła wynik do jednego źródła.
 - Dodano/zmieniono testy sprawdzające zachowanie wielu źródeł i kolejność adaptive-first.
@@ -73,9 +80,9 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 ### 1.2.4
 - Poprawiono awaryjny wybór odcinka na podstawie pozycji na liście sezonu. Użytkownik potwierdził odtwarzanie m.in. dla Rodzinka.pl, sezon 18, odcinek 10.
 
-## Status weryfikacji 2.5.2 / 2.5.1 / 2.5.0
+## Status weryfikacji 2.6.0 / 2.5.3 / 2.5.2 / 2.5.1 / 2.5.0
 
-- [x] Zmiana kolejności numeracji odcinków na pierwszeństwo pola TVP `number`.
+- [x] Zgodność mapowania odcinków z 2.2.0: sortowanie po polu TVP `number` jako bezpieczny fallback dla numeracji globalnej.
 - [x] Ograniczenie identyfikacji sezonu do jawnych pól i tytułu.
 - [x] Obsługa `first_air_date` z TMDB.
 - [x] Bezpieczna odmowa wyboru przy niejednoznacznych serialach o identycznym tytule.
