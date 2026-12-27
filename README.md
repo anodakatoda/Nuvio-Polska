@@ -6,7 +6,7 @@ Lokalny scraper źródeł TVP VOD dla Nuvio. Po otwarciu filmu lub odcinka seria
 
 - Pobiera polski tytuł z TMDB API; w razie błędu próbuje odczytać publiczną stronę TMDB.
 - Wyszukuje w TVP VOD i stosuje ścisłe dopasowanie tytułu, z obsługą wariantu kończącego się na `.pl`.
-- Dla seriali pobiera sezon i odcinki, preferując jawny numer odcinka sezonowego, a następnie używa pozycji na liście wybranego sezonu jako rozwiązania awaryjnego.
+- Dla seriali dopasowuje sezon po jego jawnej numeracji, a odcinek po dostępnych polach numeracji sezonowej lub oznaczeniu w tytule (np. S18E10). Nie wybiera odcinka wyłącznie na podstawie pozycji na liście.
 - Obsługuje kilka znanych wariantów struktury odpowiedzi tablicowych API TVP.
 - Ponawia raz żądania zakończone błędem sieciowym, HTTP 408/429 lub 5xx.
 - Błędy pojedynczego kandydata lub playlisty nie blokują pozostałych dopasowań.
@@ -16,7 +16,7 @@ Lokalny scraper źródeł TVP VOD dla Nuvio. Po otwarciu filmu lub odcinka seria
 
 - To scraper źródeł, nie osobny katalog TVP VOD i nie dostawca metadanych. Nie tworzy kart filmów ani seriali na ekranie głównym Nuvio.
 - Wyszukiwanie jest celowo ścisłe. Tytuły o innej nazwie polskiej i oryginalnej mogą nie zostać dopasowane — ogranicza to ryzyko zwrócenia niewłaściwego materiału.
-- Awaryjny wybór odcinka według pozycji na liście zakłada, że API TVP zwraca odcinki w kolejności sezonu. Nietypowa kolejność lub paginacja może wymagać osobnej obsługi.
+- Jeśli odpowiedź TVP nie zawiera jednoznacznego numeru sezonu lub odcinka, scraper może zwrócić zero źródeł zamiast ryzykować odtworzenie niewłaściwego materiału.
 - API TVP używane przez scraper nie jest gwarantowanym, stabilnym API publicznym i może się zmienić.
 - Scraper nie obchodzi DRM, logowania, płatności ani ograniczeń regionalnych. Nie pobiera ani nie rozpowszechnia kopii materiałów.
 
@@ -53,7 +53,10 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 
 - [x] Kontrola składni JavaScript.
 - [x] Kontrola składni JavaScript po zmianie mapowania sezonów i odcinków.
-- [ ] Test kontrolowany pełnych odpowiedzi TVP dla różnych wariantów numeracji sezonów i odcinków.
+- [x] Test kontrolowany: lista odcinków w odwrotnej kolejności — wybór po numerze wskazuje właściwy ID.
+- [x] Test kontrolowany: duplikat numeru odcinka — scraper odmawia wyboru.
+- [x] Test kontrolowany: tytuł w formacie S18E10 — poprawne rozpoznanie odcinka.
+- [ ] Test pełnych odpowiedzi aktualnego API TVP dla różnych seriali.
 - [ ] Test aktualnego API TVP na żywo.
 - [ ] Test odtwarzania na urządzeniu w Nuvio po aktualizacji.
 
