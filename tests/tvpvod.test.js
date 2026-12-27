@@ -35,6 +35,46 @@ function tvpUrl(path) {
   return 'https://vod.tvp.pl/api/products' + path;
 }
 
+test('labelled adaptive HLS master is preferred over a higher fixed-quality variant', async () => {
+  const masterUrl = 'https://cdn.example/adaptive/master.m3u8';
+  const getStreams = createProvider(async (url) => {
+    if (url.includes('themoviedb.org/movie/')) return tmdbPage('Przykladowy film (2020)');
+    if (url.includes('/vods/search/VOD')) return { items: [{ id: 501, title: 'Przykladowy film' }] };
+    if (url.includes('/vods/501?')) return { productionYear: 2020 };
+    if (url.includes('/501/videos/playlist')) return {
+      sources: { HLS: [
+        { src: 'https://cdn.example/fixed-2160.m3u8', label: '2160p' },
+        { src: masterUrl, label: '1080p' }
+      ] }
+    };
+    if (url === masterUrl) return '#EXTM3U\\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=3840x2160\\nhigh.m3u8';
+    if (url.includes('fixed-2160.m3u8')) return '#EXTM3U\\n#EXTINF:6,\\nsegment.ts';
+    throw new Error('Unexpected URL: ' + url);
+  });
+  const streams = await getStreams('456', 'movie');
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0].url, masterUrl);
+  assert.equal(streams[0].quality, 'HLS adaptive');
+});
+
+test('single labelled master manifest remains adaptive', async () => {
+  const masterUrl = 'https://cdn.example/only/master.m3u8';
+  const getStreams = createProvider(async (url) => {
+    if (url.includes('themoviedb.org/movie/')) return tmdbPage('Przykladowy film (2020)');
+    if (url.includes('/vods/search/VOD')) return { items: [{ id: 501, title: 'Przykladowy film' }] };
+    if (url.includes('/vods/501?')) return { productionYear: 2020 };
+    if (url.includes('/501/videos/playlist')) return {
+      sources: { HLS: [{ src: masterUrl, label: '1080p' }] }
+    };
+    if (url === masterUrl) return '#EXTM3U\\n#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080\\nvariant.m3u8';
+    throw new Error('Unexpected URL: ' + url);
+  });
+  const streams = await getStreams('456', 'movie');
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0].url, masterUrl);
+  assert.equal(streams[0].quality, 'HLS adaptive');
+});
+
 test('TVP number is authoritative over conflicting episodeNumber', async () => {
   let selectedPlaylist = '';
   const getStreams = createProvider(async (url) => {
