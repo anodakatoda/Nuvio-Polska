@@ -32,6 +32,10 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 
 ## Historia wersji
 
+### 2.5.1
+- Przywrócono kontekstową obsługę pola `number` jako numeru sezonu wyłącznie w odpowiedzi endpointu listy sezonów TVP; nie zmienia to mapowania numerów odcinków.
+- Dodano test regresyjny dla serialu z sezonem oznaczonym polem `number` i tytułem bez numeru.
+
 ### 2.5.0
 - Pole `number` TVP ma pierwszeństwo przy mapowaniu numeru odcinka; odpowiada to mapowaniu w niezależnym ekstraktorze yt-dlp.
 - Usunięto niezweryfikowane pola `number` i `ordinal` z identyfikacji sezonu.
@@ -61,7 +65,7 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 ### 1.2.4
 - Poprawiono awaryjny wybór odcinka na podstawie pozycji na liście sezonu. Użytkownik potwierdził odtwarzanie m.in. dla Rodzinka.pl, sezon 18, odcinek 10.
 
-## Status weryfikacji 2.5.0
+## Status weryfikacji 2.5.1 / 2.5.0
 
 - [x] Zmiana kolejności numeracji odcinków na pierwszeństwo pola TVP `number`.
 - [x] Ograniczenie identyfikacji sezonu do jawnych pól i tytułu.
