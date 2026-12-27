@@ -4,7 +4,9 @@ Lokalny scraper źródeł TVP VOD dla Nuvio. Po otwarciu filmu lub odcinka seria
 
 ## Zakres działania
 
-- Pobiera polski tytuł z TMDB API; w razie błędu próbuje odczytać publiczną stronę TMDB.
+- Pobiera polski tytuł i rok premiery z TMDB API; w razie błędu odczytuje je z publicznej strony TMDB.
+- Dla filmów weryfikuje rok w metadanych TVP; nie wybiera niejednoznacznych kandydatów bez potwierdzonego roku.
+- Zwraca jeden najlepszy oznaczony jakościowo wariant HLS; dla manifestu adaptacyjnego wybór jakości pozostawia playerowi.
 - Wyszukuje w TVP VOD i stosuje ścisłe dopasowanie tytułu, z obsługą wariantu kończącego się na `.pl`.
 - Dla seriali dopasowuje sezon po jego jawnej numeracji, a odcinek po dostępnych polach numeracji sezonowej lub oznaczeniu w tytule (np. S18E10). Nie wybiera odcinka wyłącznie na podstawie pozycji na liście.
 - Obsługuje kilka znanych wariantów struktury odpowiedzi tablicowych API TVP.
@@ -30,7 +32,9 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 
 ## Historia wersji
 
-### 2.3.0
+### 2.4.0
+- Dodano weryfikację roku filmu na podstawie metadanych TMDB i TVP.
+- Ograniczono wynik do jednego najlepszego oznaczonego źródła HLS; manifest adaptacyjny może dobierać jakość w playerze.
 - Zmieniono mapowanie odcinków: preferowane są jawne numery odcinka sezonowego.
 - Dodano rozpoznawanie numerów odcinków z tytułu, w tym formatu SxxExx.
 - Usunięto wybór odcinka wyłącznie na podstawie pozycji na liście; przy niejednoznacznych danych scraper nie podstawia innego odcinka.
@@ -49,7 +53,7 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 ### 1.2.4
 - Poprawiono awaryjny wybór odcinka na podstawie pozycji na liście sezonu. Użytkownik potwierdził odtwarzanie m.in. dla Rodzinka.pl, sezon 18, odcinek 10.
 
-## Status weryfikacji 2.3.0
+## Status weryfikacji 2.4.0
 
 - [x] Kontrola składni JavaScript.
 - [x] Kontrola składni JavaScript po zmianie mapowania sezonów i odcinków.
