@@ -185,21 +185,33 @@ function findSeason(seasons, requested) {
   return matches[0];
 }
 function episodeIdentityFromTitle(item) {
-  var title = cleanText(item && (item.title || item.name || item.subtitle) || '');
-  var match = title.match(/S(\d{1,3})\s*E(\d{1,4})/i);
-  if (match) return { season: Number(match[1]), episode: Number(match[2]), method: 'title-SxxExx' };
-  match = title.match(/(?:odcinek|epizod|episode)\s*#?\s*(\d+)/i) ||
-    title.match(/(\d+)\s*\.?(?:\s*odc\.?)/i);
-  return match ? { season: null, episode: Number(match[1]), method: 'title-episode-number' } : null;
+  if (!item) return null;
+  var candidates = [item.title, item.name, item.subtitle, item.description];
+  for (var i = 0; i < candidates.length; i++) {
+    var title = cleanText(candidates[i] || '');
+    var match = title.match(/S(\\d{1,3})\\s*E(\\d{1,4})/i);
+    if (match) return { season: Number(match[1]), episode: Number(match[2]), method: 'title-SxxExx' };
+    match = title.match(/(?:odcinek|epizod|episode)\\s*#?\\s*(\\d+)/i) ||
+      title.match(/(\\d+)\\s*\\.?(?:\\s*odc\\.?)/i);
+    if (match) return { season: null, episode: Number(match[1]), method: 'title-episode-number' };
+  }
+  return null;
 }
 function findEpisode(episodes, requested, requestedSeason) {
   var wanted = Number(requested);
   var wantedSeason = Number(requestedSeason);
   if (!isFinite(wanted) || wanted < 1 || !Array.isArray(episodes)) return null;
 
+  // Use the first populated field in authority order. Never fall through from
+  // a populated season-local field to a weaker/global number after no match.
   var fields = ['seasonEpisodeNumber', 'episodeNumber', 'episode_number', 'episode', 'number'];
   for (var f = 0; f < fields.length; f++) {
     var field = fields[f];
+    var hasField = episodes.some(function (item) {
+      return item && item[field] != null && item[field] !== '' && isFinite(Number(item[field]));
+    });
+    if (!hasField) continue;
+
     var matches = episodes.filter(function (item) {
       if (!item || item[field] == null || item[field] === '' || !isFinite(Number(item[field]))) return false;
       if (Number(item[field]) !== wanted) return false;
@@ -215,6 +227,8 @@ function findEpisode(episodes, requested, requestedSeason) {
       diagnostic('Ambiguous episode ' + wanted + ' in field ' + field + '; refusing to guess');
       return null;
     }
+    diagnostic('Field ' + field + ' is populated but has no match for episode ' + wanted);
+    break;
   }
 
   var titleMatches = episodes.filter(function (item) {
