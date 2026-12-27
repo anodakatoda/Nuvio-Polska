@@ -32,6 +32,14 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 
 ## Historia wersji
 
+### 2.5.0
+- Pole `number` TVP ma pierwszeństwo przy mapowaniu numeru odcinka; odpowiada to mapowaniu w niezależnym ekstraktorze yt-dlp.
+- Usunięto niezweryfikowane pola `number` i `ordinal` z identyfikacji sezonu.
+- Rozszerzono odczyt daty premiery serialu z TMDB (`first_air_date`).
+- Dodano bezpieczne rozstrzyganie seriali o identycznym tytule po potwierdzonym roku premiery; przy niejednoznacznych danych scraper odmawia wyboru.
+- Rozszerzono wykrywanie DRM na zagnieżdżone metadane oraz obsługę kształtów źródeł HLS.
+- Wyłączono natychmiastowe ponawianie HTTP 429.
+
 ### 2.4.0
 - Dodano weryfikację roku filmu na podstawie metadanych TMDB i TVP.
 - Ograniczono wynik do jednego najlepszego oznaczonego źródła HLS; manifest adaptacyjny może dobierać jakość w playerze.
@@ -52,6 +60,16 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 
 ### 1.2.4
 - Poprawiono awaryjny wybór odcinka na podstawie pozycji na liście sezonu. Użytkownik potwierdził odtwarzanie m.in. dla Rodzinka.pl, sezon 18, odcinek 10.
+
+## Status weryfikacji 2.5.0
+
+- [x] Zmiana kolejności numeracji odcinków na pierwszeństwo pola TVP `number`.
+- [x] Ograniczenie identyfikacji sezonu do jawnych pól i tytułu.
+- [x] Obsługa `first_air_date` z TMDB.
+- [x] Bezpieczna odmowa wyboru przy niejednoznacznych serialach o identycznym tytule.
+- [x] Rekurencyjna kontrola znanych oznaczeń DRM.
+- [ ] Pełne testy regresyjne na danych live API TVP.
+- [ ] Test odtwarzania na urządzeniu w Nuvio.
 
 ## Status weryfikacji 2.4.0
 
