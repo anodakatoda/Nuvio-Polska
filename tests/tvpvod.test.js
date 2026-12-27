@@ -141,3 +141,26 @@ test('unlabelled HLS manifests are ranked by master-playlist resolution', async 
   assert.equal(streams[0].url, 'https://cdn.example/high/master.m3u8');
   assert.equal(streams[0].quality, '2160p');
 });
+
+test('same-title serials are disambiguated by verified premiere year', async () => {
+  let selectedSerial = '';
+  const getStreams = createProvider(async (url) => {
+    if (url.includes('themoviedb.org/tv/')) return tmdbPage('Ranczo (TV Series 2006–2009)');
+    if (url.includes('/vods/search/SERIAL')) return {
+      items: [{ id: 1, title: 'Ranczo' }, { id: 2, title: 'Ranczo' }]
+    };
+    if (url.includes('/vods/serials/1?')) return { title: 'Ranczo', first_air_date: '2010-01-01' };
+    if (url.includes('/vods/serials/2?')) return { title: 'Ranczo', first_air_date: '2006-01-01' };
+    if (url.includes('/vods/serials/2/seasons?')) return [{ id: 20, title: 'Sezon 1' }];
+    if (url.includes('/vods/serials/2/seasons/20/episodes?')) return [{ id: 202, title: 'Odcinek 1', number: 1 }];
+    if (url.includes('/202/videos/playlist')) {
+      selectedSerial = '2';
+      return { sources: { HLS: [{ src: 'https://cdn.example/202/master.m3u8', label: '1080p' }] } };
+    }
+    if (url.includes('/vods/serials/1/seasons')) throw new Error('Wrong serial selected');
+    throw new Error('Unexpected URL: ' + url);
+  });
+  const streams = await getStreams('123', 'tv', 1, 1);
+  assert.equal(selectedSerial, '2');
+  assert.equal(streams.length, 1);
+});
