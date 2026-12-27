@@ -172,7 +172,11 @@ function tvpSearch(title, mediaType, requestedYear) {
       return item && item.id && item.title && !isExplicitlyPaid(item) && titlesMatch(item.title, title);
     }));
     diagnostic('TVP search result: received=' + items.length + ', exact free matches=' + matches.length);
-    if (mediaType !== 'movie' || !requestedYear) return matches;
+    if (mediaType !== 'movie') return matches;
+    if (!requestedYear) {
+      diagnostic('Movie stopped: TMDB release year unavailable; refusing title-only match');
+      return [];
+    }
     return Promise.all(matches.map(function (item) {
       var searchYear = extractProductionYear(item);
       if (searchYear) return { item: item, year: searchYear };
