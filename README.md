@@ -68,6 +68,7 @@ W Nuvio: **Ustawienia → Wtyczki / Plugins** → dodaj lub odśwież repozytori
 - [x] Obsługa `first_air_date` z TMDB.
 - [x] Bezpieczna odmowa wyboru przy niejednoznacznych serialach o identycznym tytule.
 - [x] Rekurencyjna kontrola znanych oznaczeń DRM.
+- [x] Ranking nieopisanych manifestów HLS na podstawie rozdzielczości i przepływności master playlist.
 - [x] Dodano testy regresyjne mockujące kontrakt API (mapowanie `number`, duplikaty, niejednoznaczne seriale, DRM, jakość HLS).
 - [ ] Pełne testy regresyjne na danych live API TVP.
 - [ ] Test odtwarzania na urządzeniu w Nuvio.
