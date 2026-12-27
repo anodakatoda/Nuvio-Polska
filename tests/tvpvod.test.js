@@ -234,3 +234,53 @@ test('season-list number field is accepted when title has no season number', asy
   assert.equal(streams.length, 1);
   assert.match(streams[0].url, /rodzinka-s19e5/);
 });
+
+
+test('season-wide TVP number falls back to sorted position like version 2.2.0', async () => {
+  let selectedPlaylist = '';
+  const getStreams = createProvider(async (url) => {
+    if (url.includes('themoviedb.org/tv/')) return tmdbPage('Serial testowy (TV Series 2020–2022)');
+    if (url.includes('/vods/search/SERIAL')) return { items: [{ id: 880, title: 'Serial testowy' }] };
+    if (url.includes('/vods/serials/880?')) return { title: 'Serial testowy' };
+    if (url.includes('/vods/serials/880/seasons?')) return [{ id: 2, title: 'Sezon 2' }];
+    if (url.includes('/vods/serials/880/seasons/2/episodes?')) return [
+      { id: 203, title: 'Odcinek trzeci', number: 23 },
+      { id: 201, title: 'Odcinek pierwszy', number: 21 },
+      { id: 202, title: 'Odcinek drugi', number: 22 }
+    ];
+    if (url.includes('/201/videos/playlist')) {
+      selectedPlaylist = '201';
+      return { sources: { HLS: [{ src: 'https://cdn.example/season2-episode1.m3u8', label: '1080p' }] } };
+    }
+    if (url.includes('/202/videos/playlist') || url.includes('/203/videos/playlist')) {
+      throw new Error('Wrong season episode selected');
+    }
+    throw new Error('Unexpected URL: ' + url);
+  });
+  const streams = await getStreams('123', 'tv', 2, 1);
+  assert.equal(selectedPlaylist, '201');
+  assert.equal(streams.length, 1);
+});
+
+test('explicit season-local episode number overrides a series-wide TVP number', async () => {
+  let selectedPlaylist = '';
+  const getStreams = createProvider(async (url) => {
+    if (url.includes('themoviedb.org/tv/')) return tmdbPage('Serial testowy (TV Series 2020–2022)');
+    if (url.includes('/vods/search/SERIAL')) return { items: [{ id: 881, title: 'Serial testowy' }] };
+    if (url.includes('/vods/serials/881?')) return { title: 'Serial testowy' };
+    if (url.includes('/vods/serials/881/seasons?')) return [{ id: 2, title: 'Sezon 2' }];
+    if (url.includes('/vods/serials/881/seasons/2/episodes?')) return [
+      { id: 299, title: 'Odcinek 1', number: 21, seasonEpisodeNumber: 1 },
+      { id: 298, title: 'Odcinek 2', number: 22, seasonEpisodeNumber: 2 }
+    ];
+    if (url.includes('/299/videos/playlist')) {
+      selectedPlaylist = '299';
+      return { sources: { HLS: [{ src: 'https://cdn.example/season2-local1.m3u8', label: '1080p' }] } };
+    }
+    if (url.includes('/298/videos/playlist')) throw new Error('Wrong episode selected');
+    throw new Error('Unexpected URL: ' + url);
+  });
+  const streams = await getStreams('123', 'tv', 2, 1);
+  assert.equal(selectedPlaylist, '299');
+  assert.equal(streams.length, 1);
+});
