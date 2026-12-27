@@ -7,7 +7,7 @@ var TVP_API = 'https://vod.tvp.pl/api/products';
 var TMDB_WEB = 'https://www.themoviedb.org';
 var TMDB_API = 'https://api.themoviedb.org/3';
 var REQUEST_ATTEMPTS = 2;
-var SCRAPER_VERSION = '2.5.0';
+var SCRAPER_VERSION = '2.5.1';
 var HEADERS = {
   'Referer': 'https://vod.tvp.pl/',
   'Accept': 'application/json, text/plain, */*'
@@ -229,8 +229,15 @@ function getSeasonNumber(item) {
   var title = cleanText(item.title || item.name || '');
   var match = title.match(/(?:sezon|season|seria)\s*(\d+)/i) ||
     title.match(/(?:sezon|season|seria)\s*([IVXLCDM]+)/i) || title.match(/^(\d+)$/);
-  if (!match) return null;
-  return /^\d+$/.test(match[1]) ? Number(match[1]) : romanToNumber(match[1]);
+  if (match) return /^\d+$/.test(match[1]) ? Number(match[1]) : romanToNumber(match[1]);
+
+  // This function is called only for objects from the TVP seasons endpoint.
+  // In this context, a generic numeric "number" field identifies the season.
+  if (item.number != null && item.number !== '' && isFinite(Number(item.number))) {
+    diagnostic('Season number resolved from TVP season-list field number=' + item.number);
+    return Number(item.number);
+  }
+  return null;
 }
 function findSeason(seasons, requested) {
   var wanted = Number(requested);
