@@ -228,7 +228,7 @@ test('season-list number field is accepted when title has no season number', asy
       return [{ id: 19, title: 'Sezon', number: 19 }];
     }
     if (url.includes('/vods/serials/700/seasons/19/episodes?')) {
-      return [{ id: 1905, title: 'Odcinek 5', number: 5 }];
+      return [{ id: 1905, title: 'Odcinek 5', number: 5, seasonEpisodeNumber: 5 }];
     }
     if (url.includes('/1905/videos/playlist')) {
       selectedPlaylist = '1905';
@@ -244,7 +244,7 @@ test('season-list number field is accepted when title has no season number', asy
 });
 
 
-test('season-wide TVP number falls back to sorted position like version 2.2.0', async () => {
+test('explicit first episode title matches a series-wide number without guessing from position', async () => {
   let selectedPlaylist = '';
   const getStreams = createProvider(async (url) => {
     if (url.includes('themoviedb.org/tv/')) return tmdbPage('Serial testowy (TV Series 2020–2022)');
@@ -300,4 +300,29 @@ test('TVP VOD regression scenarios', () => {
   require('node:child_process').execFileSync(process.execPath, [
     path.join(__dirname, 'audyt-tvpvod.cjs')
   ], { cwd: path.join(__dirname, '..'), timeout: 15000 });
+});
+
+test('all subsets of the TVP season, with full, adjacent or missing numbering evidence', () => {
+  const ctx = {module:{exports:{}}, console:{log(){}}};
+  vm.runInNewContext(providerCode, ctx);
+  const current = {id:3319076,number:19};
+  const previous = {id:2743323,number:18,display:'313 - 301'};
+  const complete = {...current,display:'326 - 314'};
+  const all = Array.from({length:13}, (_,i)=>({
+    id:1000+i, number:314+i, title:'odc. '+(314+i), season:{number:19}
+  }));
+  for (const [season,available,verified] of [
+    [complete,[complete,previous],true],
+    [current,[current,previous],true],
+    [current,[current],false]
+  ]) {
+    for (let mask=0;mask < (1<<all.length);mask++) {
+      const episodes = all.filter((_,i)=>mask & (1<<i)).reverse();
+      for (let i=0;i<all.length;i++) {
+        const match = ctx.findEpisode(episodes,i+1,19,season,available);
+        const expected = verified && (mask & (1<<i)) ? all[i].id : null;
+        assert.equal(match && match.item.id,expected,'mask '+mask+' episode '+(i+1));
+      }
+    }
+  }
 });

@@ -1,5 +1,5 @@
 'use strict';
-// Uruchom w katalogu repozytorium poleceniem node audyt-tvpvod.cjs
+// Uruchom w katalogu repozytorium poleceniem node tests/audyt-tvpvod.cjs
 // Można podać ścieżkę do lokalnego tvpvod.js jako pierwszy argument.
 // Bez połączeń z siecią. Kod dostawcy musi pochodzić z zaufanego repozytorium.
 const fs = require('node:fs');
@@ -37,8 +37,8 @@ async function run(opts={}) {
       if(opts.searchStatus && calls.filter(x=>x.includes('/vods/search/')).length===1)status=opts.searchStatus;
     } else if(u.includes('/episodes?')) response=opts.episodes||list(s);
     else if(u.includes('/seasons?')) response=opts.seasons||seasons;
-    else if(u.includes('/vods/serials/')) {response=entry; status=opts.detailStatus||200;}
-    else if(u.includes('/vods/12?')) response=opts.detail||{year};
+    else if(u.includes('/vods/serials/')) {response=opts.serialDetail||entry; status=opts.detailStatus||200;}
+    else if(u.includes('/vods/12?')) {response=opts.detail||{year};status=opts.detailStatus||200;}
     else if(u.includes('/videos/playlist')){
       selected.push(Number(u.match(/\/(\d+)\/videos/)[1]));
       response={sources:{HLS:opts.hls||[main]},...opts.playlist};
@@ -46,14 +46,16 @@ async function run(opts={}) {
       response=u===main.src?(opts.body??media):media;
       status=u===main.src?(opts.status||200):(opts.altStatus||200);
     } else {errors.push(u);throw Error('Nieobsługiwane zapytanie');}
-    return {ok:status>=200&&status<300,status,json:async()=>response,text:async()=>response};
+    return {ok:status>=200&&status<300,status,headers:{get:name=>name.toLowerCase()==='retry-after'?opts.retryAfter:null},json:async()=>response,text:async()=>response};
   };
   const ctx={module:{exports:{}},console:{log:x=>logs.push(x)},fetch};
+  const waits=[];
+  if(opts.timers)ctx.setTimeout=(fn,ms)=>{waits.push(ms);fn();};
   if(!opts.html)ctx.TMDB_API_KEY='mock';
   vm.runInNewContext(code,ctx,{timeout:2000});
-  const streams=await ctx.module.exports.getStreams('123',movie?'movie':'tv',s,e);
+  const streams=await ctx.module.exports.getStreams('123',opts.mediaType||(movie?'movie':'tv'),s,e);
   if(errors.length)throw Error(errors.join(', '));
-  return {selected,streams,calls,logs};
+  return {selected,streams,calls,logs,waits};
 }
 const results=[];
 async function check(name,opts,expected,read=r=>r.selected.join(', ')||'brak'){
@@ -76,7 +78,7 @@ async function audit(){
   await check('S19E05 • tylko tytuł odc. 5',{episodes:[{id:52,title:'odc. 5'}]},'52');
   await check('S19E05 • tylko tytuł Sezon 19 odc. 5',{episodes:[{id:53,title:'Sezon 19 odc. 5'}]},'53');
   await check('S19E05 • niepełne dane o numerach lokalnych',{episodes:[{id:54,seasonEpisodeNumber:1},{id:55,title:'S19E05'}]},'55');
-  await check('S19E05 • słowo Serial w nazwie sezonu',{seasons:[{id:3319076,title:'Serial komediowy',number:19}]},'3387765');
+  await check('S19E05 • słowo Serial w nazwie sezonu',{seasons:[{id:3319076,title:'Serial komediowy',number:19},seasons[1]]},'3387765');
   await check('S19E05 • TVP zgłasza płatny odcinek',{episodes:list(19).map(x=>({...x,payable:x.number===318}))},'brak');
   await check('S19E05 • TVP wymaga logowania',{episodes:list(19).map(x=>({...x,loginRequired:x.number===318}))},'brak');
   await check('Serial płatny już w wyszukiwarce',{entry:{payable:true}},'brak');
@@ -94,6 +96,57 @@ async function audit(){
   await check('HLS • 404 dla 2160p obok sprawnego 1080p',{hls:[{...main,label:'1080p'},bad],altStatus:404},'main',returned);
   await check('HLS • preferencja adaptive 720p wobec stałego 1080p',{hls:[alt,main],body:master(720)},'main, alt',returned);
   await check('HLS • wariant 720x576 poniżej 720p',{hls:[{...main,resolution:'720x576'},{...alt,label:'720p'}]},'alt, main',returned);
+  // Scenariusze integracji Nuvio i uproszczone odpowiedzi TVP.
+  const unknown = {id:3319076,title:'Serial komediowy',number:19};
+  const anchored = [unknown,seasons[1]];
+  const gap = list(19).filter(x=>x.number!==314);
+  await check('S19E05 • brak pierwszego odcinka i zakresu, znany koniec S18',{seasons:anchored,episodes:gap},'3387765');
+  await check('S19E05 • bez zakresu i bez początku listy',{seasons:[unknown],episodes:gap},'brak');
+  await check('S19E05 • bez dowodu początku numeracji',{seasons:[unknown]},'brak');
+  await check('S19E05 • bez 318 i zakresu, znany koniec S18',{seasons:anchored,episodes:gap.filter(x=>x.number!==318)},'brak');
+  await check('S02E01 • krótki pierwszy sezon',{s:2,e:1,seasons:[{id:1,number:1,display:'3 - 1'},{id:2,number:2}],
+    episodes:[4,5,6,7,8].map(n=>({id:n,number:n}))},'4');
+  await check('S19E05 • sprzeczne numery lokalny i globalny',{episodes:[{id:319,number:319,seasonEpisodeNumber:5}]},'brak');
+  await check('S19E05 • sprzeczne pola lokalne',{episodes:[{id:318,number:318,seasonEpisodeNumber:5,season_episode_number:6}]},'brak');
+  await check('S19E05 • błędny numer w tytule',{episodes:[{id:318,number:318,seasonEpisodeNumber:5,title:'odc. 319'}]},'brak');
+  await check('S19E05 • odcinek specjalny',{episodes:[{id:57,seasonNumber:0,seasonEpisodeNumber:5}]},'brak');
+  await check('S00E01 • poprawne wywołanie specjalne',{s:0,e:1,seasons:[{id:7,number:0,title:'Specjalne'}],
+    episodes:[{id:58,seasonNumber:0,seasonEpisodeNumber:1}]},'58');
+  await check('Nuvio • series i parametry tekstowe',{mediaType:'series',s:'19',e:'5',episodes:list(19)},'3387765');
+  await check('Nuvio • obiekt źródła i nagłówek TVP',{},true,r=>r.streams.length===1 &&
+    r.streams[0].name==='TVP VOD PL' && r.streams[0].url===main.src &&
+    r.streams[0].headers.Referer==='https://vod.tvp.pl/' && !!r.streams[0].quality && !!r.streams[0].title);
+  await check('Serial • inny rok w wyszukiwarce',{entry:{year:1980}},'brak');
+  await check('Serial • inny rok w szczegółach',{serialDetail:{year:1980}},'brak');
+  await check('Serial • jedno pobranie szczegółów',{},1,r=>r.calls.filter(u=>u.includes('/vods/serials/274700?')).length);
+  await check('Film • rok zwiastuna zamiast filmu',{movie:true,entry:{year:null,trailer:{year:2020}},detail:{year:1980}},'brak');
+  await check('Film • tylko rok zwiastuna w szczegółach',{movie:true,entry:{year:null},detail:{trailer:{year:2020}}},'brak');
+  await check('Film • płatny mimo zgodnego roku w wynikach',{movie:true,detail:{year:2020,payable:true}},'brak');
+  await check('Film • wymagane logowanie w szczegółach',{movie:true,detail:{year:2020,loginRequired:true}},'brak');
+  await check('Film • brak potwierdzenia szczegółów',{movie:true,detailStatus:404},'brak');
+  await check('Film • UNPAID',{movie:true,entry:{accessType:'UNPAID'}},'12');
+  await check('HLS • HTML zamiast adresu wariantu',{body:master(720).replace('v.m3u8','<html>error</html>')},'brak',returned);
+  await check('HLS • brak adresu drugiego wariantu',{body:master(720)+'\n#EXT-X-STREAM-INF:BANDWIDTH=4000000'},'brak',returned);
+  await check('HLS • segment bez poprawnego czasu',{body:'#EXTM3U\n#EXTINF:abc,\nx.ts'},'brak',returned);
+  await check('HLS • względna ścieżka z parametrami',{body:master(720).replace('v.m3u8','../v/hi.m3u8?a=1&b=2')},'main',returned);
+  await check('HLS • adres bezwzględny i CRLF',{body:media.replace('x.ts',cdn+'x.ts').replaceAll('\n','\r\n')},'main',returned);
+  const attempts = r=>r.calls.filter(u=>u.includes('/vods/search/')).length;
+  await check('HTTP 429 • brak timerów w TV',{searchStatus:429,retryAfter:'3'},true,
+    r=>!r.streams.length && attempts(r)===1 && r.logs.some(x=>x.includes('TVP_RATE_LIMIT')));
+  await check('HTTP 429 • dozwolone natychmiastowe ponowienie',{searchStatus:429,retryAfter:'0'},'3387765');
+  await check('HTTP 429 • krótki limit i timer',{searchStatus:429,retryAfter:'2',timers:true},true,
+    r=>attempts(r)===2 && r.waits[0]===2000 && r.selected[0]===3387765);
+  await check('HTTP 429 • długi limit',{searchStatus:429,retryAfter:'30',timers:true},1,attempts);
+  await check('S02E04 • numery 4–8 bez początku i potwierdzenia',{s:2,e:4,seasons:[{id:2,number:2}],
+    episodes:[4,5,6,7,8].map(n=>({id:n,number:n,title:'odc. '+n}))},'brak');
+  await check('S02E04 • globalny numer 7, zakres S01 potwierdzony',{s:2,e:4,seasons:[{id:1,number:1,display:'3 - 1'},{id:2,number:2}],
+    episodes:[4,5,6,7,8].map(n=>({id:n,number:n,title:'odc. '+n}))},'7');
+  await check('S19E05 • jawny numer lokalny, tytuł globalny',{seasons:[unknown],
+    episodes:[{id:318,number:318,title:'odc. 318',seasonEpisodeNumber:5}]},'318');
+  await check('S19E05 • sprzeczny sezon zero na liście',{seasons:[{id:19,title:'Sezon 19',number:0}],
+    episodes:[{id:318,seasonEpisodeNumber:5}]},'brak');
+  await check('S02E04 • pojedynczy numer globalny bez potwierdzenia',{s:2,e:4,seasons:[{id:2,number:2}],
+    episodes:[{id:4,number:4,title:'odc. 4'}]},'brak');
   const failures=results.filter(x=>x[0]!=='OK').length;
   console.log('| Wynik | Scenariusz | Oczekiwano | Otrzymano |\n|---|---|---|---|');
   for(const r of results)console.log('| '+r.join(' | ')+' |');
