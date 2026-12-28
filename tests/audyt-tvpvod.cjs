@@ -30,12 +30,15 @@ async function run(opts={}) {
   const fetch=async u=>{
     calls.push(u);
     let response, status=200;
-    if(u.includes('api.themoviedb.org')) response=movie?{title,release_date:year+'-01-10'}:{name:title,first_air_date:year+'-02-01'};
-    else if(u.includes('www.themoviedb.org')) response='<meta property="og:title" content="'+title+' ('+year+')">';
+    if(u.includes('api.themoviedb.org')) response=movie?{title,original_title:opts.original,release_date:year+'-01-10'}:{name:title,original_name:opts.original,first_air_date:year+'-02-01'};
+    else if(u.includes('www.themoviedb.org')) response=opts.htmlContent||'<meta property="og:title" content="'+title+' ('+year+')">';
     else if(u.includes('/vods/search/')){
+      const offset=Number(new URL(u).searchParams.get('firstResult')||0);
       response={items:[entry]};
+      if(opts.pages)response=opts.pages(offset,entry);
+      if(opts.nullSearch && calls.filter(x=>x.includes('/vods/search/')).length===1)response=null;
       if(opts.searchStatus && calls.filter(x=>x.includes('/vods/search/')).length===1)status=opts.searchStatus;
-    } else if(u.includes('/episodes?')) response=opts.episodes||list(s);
+    } else if(u.includes('/episodes?')) response=opts.episodePages?opts.episodePages(u):opts.episodes||list(s);
     else if(u.includes('/seasons?')) response=opts.seasons||seasons;
     else if(u.includes('/vods/serials/')) {response=opts.serialDetail||entry; status=opts.detailStatus||200;}
     else if(u.includes('/vods/12?')) {response=opts.detail||{year};status=opts.detailStatus||200;}
@@ -44,9 +47,11 @@ async function run(opts={}) {
       response={sources:{HLS:opts.hls||[main]},...opts.playlist};
     } else if(u.startsWith(cdn)){
       response=u===main.src?(opts.body??media):media;
+      if(u!==main.src && opts.variantBody)response=opts.variantBody;
       status=u===main.src?(opts.status||200):(opts.altStatus||200);
+      if(opts.failFirst && u===cdn+'v.m3u8')status=404;
     } else {errors.push(u);throw Error('Nieobsługiwane zapytanie');}
-    return {ok:status>=200&&status<300,status,headers:{get:name=>name.toLowerCase()==='retry-after'?opts.retryAfter:null},json:async()=>response,text:async()=>response};
+    return {url:opts.redirect && u===main.src?opts.redirect:u,ok:status>=200&&status<300,status,headers:{get:name=>name.toLowerCase()==='retry-after'?opts.retryAfter:null},json:async()=>response,text:async()=>response};
   };
   const ctx={module:{exports:{}},console:{log:x=>logs.push(x)},fetch};
   const waits=[];
@@ -147,6 +152,40 @@ async function audit(){
     episodes:[{id:318,seasonEpisodeNumber:5}]},'brak');
   await check('S02E04 • pojedynczy numer globalny bez potwierdzenia',{s:2,e:4,seasons:[{id:2,number:2}],
     episodes:[{id:4,number:4,title:'odc. 4'}]},'brak');
+  await check('TMDB • polski tytuł niedostępny, film z oryginalnym tytułem',
+    {movie:true,original:'Original title',tvpTitle:'Original title'},'12');
+  await check('TMDB • alternatywny tytuł serialu',
+    {title:'Tytuł alternatywny',original:'rodzinka.pl',tvpTitle:'rodzinka.pl'},'3387765');
+  await check('TMDB • zachowanie zgodności roku po zmianie tytułu',
+    {movie:true,original:'Original title',tvpTitle:'Original title',entry:{year:1980}},'brak');
+  await check('TMDB • rok w tytule bez roku produkcji',
+    {movie:true,html:true,htmlContent:'<title>1917 — The Movie Database (TMDB)</title>',title:'1917',year:1917},'brak');
+  await check('TMDB • pojedyncze cudzysłowy',
+    {movie:true,html:true,htmlContent:"<meta content='Film próbny (2020)' property='og:title'>"},'12');
+  await check('Tytuł • końcówka pl wewnątrz słowa',{movie:true,title:'A',tvpTitle:'APL'},'brak');
+  await check('Tytuł • końcówka .pl',{title:'Rodzinka',tvpTitle:'Rodzinka.pl'},'3387765');
+  await check('TVP • ponowienie po null z json() w Nuvio TV',{nullSearch:true},'3387765');
+  await check('TVP • limit ponowień błędnej odpowiedzi',{pages:()=>null},2,attempts);
+  await check('TVP • dopasowanie na drugiej stronie',{pages:(offset,item)=>({
+    meta:{firstResult:offset,totalCount:2},items:offset===1?[item]:[{id:20,title:'Inny'}]})},'3387765');
+  await check('TVP • identyczna kolejna strona',{pages:()=>({
+    meta:{firstResult:0,totalCount:8},items:[{id:20,title:'Inny'}]})},2,attempts);
+  await check('TVP • limit stron',{pages:offset=>({
+    meta:{firstResult:offset,totalCount:1000},items:[{id:20+offset,title:'Inny'}]})},4,attempts);
+  await check('TVP • druga strona odcinków',{episodePages:u=>{
+    const start=Number(new URL(u).searchParams.get('firstResult')||0);
+    return {items:list(19).slice(start,start+8),meta:{totalCount:13,firstResult:start}};
+  }},'3387765');
+  await check('HLS • potwierdzony wariant przy przekierowaniu',{body:master(720),redirect:cdn+'m/index.m3u8'},
+    true,r=>r.calls.includes(cdn+'m/v.m3u8') && r.streams.length===1 && !r.calls.some(u=>u.endsWith('.ts')));
+  await check('HLS • niedostępna playlista wariantu',{body:master(720),altStatus:404},'brak',returned);
+  await check('HLS • HTML zamiast playlisty wariantu',{body:master(720),variantBody:'<html>error</html>'},'brak',returned);
+  await check('HLS • drugi wariant działa po awarii pierwszego',{
+    body:master(720)+'\n#EXT-X-STREAM-INF:BANDWIDTH=4000000\nworking.m3u8',failFirst:true},'main',returned);
+  await check('HLS • numeryczna flaga DRM wyłączona',{playlist:{drm:0}},'main',returned);
+  const protectedMedia='#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,KEYFORMAT="com.apple.streamingkeydelivery",URI="skd://example.invalid/x"\n#EXTINF:6,\nx.ts';
+  await check('HLS • DRM w playliście',{body:protectedMedia},'brak',returned);
+  await check('HLS • DRM wewnątrz wariantu',{body:master(720),variantBody:protectedMedia},'brak',returned);
   const failures=results.filter(x=>x[0]!=='OK').length;
   console.log('| Wynik | Scenariusz | Oczekiwano | Otrzymano |\n|---|---|---|---|');
   for(const r of results)console.log('| '+r.join(' | ')+' |');

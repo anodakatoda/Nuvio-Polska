@@ -326,3 +326,57 @@ test('all subsets of the TVP season, with full, adjacent or missing numbering ev
     }
   }
 });
+
+function metadataProvider(handler) {
+  const calls = [];
+  const ctx = {module:{exports:{}},TMDB_API_KEY:'fixture',console:{log(){}},
+    fetch:async url=>{
+      calls.push(url);
+      const value=handler(new URL(url));
+      return {url,ok:true,status:200,json:async()=>value,text:async()=>value};
+    }};
+  vm.runInNewContext(providerCode,ctx);
+  return {ctx,calls};
+}
+
+test('TMDB PL alternative after unrelated year, movie path and highest HLS variant', async()=>{
+  const {ctx,calls}=metadataProvider(u=>{
+    if(u.hostname==='api.themoviedb.org')return {id:123,title:'The Marshal',original_title:'The Marshal',
+      release_date:'2017-12-04',alternative_titles:{titles:[{iso_3166_1:'PL',title:'Marszałek'}]}};
+    if(u.pathname.endsWith('/search/VOD'))return {items:u.searchParams.get('keyword')==='Marszałek'?
+      [{id:334512,title:'Marszałek',year:2017}]:[{id:1,title:'The Marshal',year:1988}]};
+    if(u.pathname.endsWith('/vods/334512'))return {id:334512,title:'Marszałek',year:2017};
+    if(u.pathname.endsWith('/334512/videos/playlist'))return {sources:{HLS:'https://test.invalid/main.m3u8'}};
+    if(u.pathname==='/main.m3u8')return '#EXTM3U\n'+[360,720,1080].map(h=>
+      '#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1920x'+h+'\n'+h+'.m3u8').join('\n');
+    if(u.pathname==='/1080.m3u8')return '#EXTM3U\n#EXTINF:5,\npart.ts';
+    throw Error('unexpected path');
+  });
+  const result=await ctx.getStreams('tmdb:123','movie');
+  assert.equal(result.length,1);
+  assert.equal(result[0].url,'https://test.invalid/main.m3u8');
+  assert.equal(new URL(calls[0]).searchParams.get('append_to_response'),'alternative_titles');
+  assert.equal(calls.length,7);
+  assert.equal(calls.at(-1),'https://test.invalid/1080.m3u8');
+});
+
+test('TV aliases use results and stop at three titles, reject mismatched TMDB id',async()=>{
+  const {ctx,calls}=metadataProvider(u=>u.hostname==='api.themoviedb.org'?
+    {id:123,name:'Nazwa',original_name:'Original',alternative_titles:{results:
+      ['Alias','Drugi'].map(title=>({iso_3166_1:'PL',title}))}}:{items:[]});
+  await ctx.getStreams('123','series',1,1);
+  assert.deepEqual(calls.slice(1).map(url=>new URL(url).searchParams.get('keyword')),['Nazwa','Original','Alias']);
+  await ctx.getStreams('124','tv',1,1);
+  assert.equal(calls.length,5);
+});
+
+test('Wrong year cannot substitute for Marszałek Piłsudski',async()=>{
+  const {ctx,calls}=metadataProvider(u=>u.hostname==='api.themoviedb.org'?
+    {title:'Marszałek Piłsudski',original_title:'Marszałek',release_date:'2001-01-01'}:
+    {items:[{id:334512,title:'Marszałek',year:2017}]});
+  assert.equal((await ctx.getStreams('123','movie')).length,0);
+  assert.equal(calls.length,3);
+  assert.equal(calls.some(url=>url.includes('/videos/')),false);
+  assert.equal(ctx.variantUrl('https://test.invalid/f/main.m3u8?x=3','?v=1'),'https://test.invalid/f/main.m3u8?v=1');
+  assert.ok(ctx.qualityScore({label:'540p'})>ctx.qualityScore({label:'360p'}));
+});

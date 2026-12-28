@@ -5,11 +5,11 @@ Lokalny scraper źródeł TVP VOD dla Nuvio. Po wybraniu filmu lub odcinka seria
 ## Funkcje
 
 - Obsługa filmów i seriali.
-- Pobieranie polskiego tytułu oraz roku premiery z metadanych TMDB.
-- Wyszukiwanie materiałów w TVP VOD z dokładnym dopasowaniem tytułu.
+- Wyszukiwanie po polskim tytule z TMDB. Gdy brakuje dopasowania lub wyniki mają inny rok, wtyczka może sprawdzić tytuł oryginalny i polskie tytuły alternatywne z TMDB (łącznie do trzech zapytań tytułowych).
+- Sprawdzanie do czterech stron wyników dla każdego zapytania, jeśli TVP informuje o kolejnych stronach.
 - Weryfikacja roku produkcji filmu i rozstrzyganie niejednoznacznych wyników seriali.
 - Dopasowywanie sezonów i odcinków na podstawie dostępnych danych TVP oraz oznaczeń w tytułach.
-- Zwracanie wszystkich rozpoznanych źródeł HLS.
+- Sprawdzanie playlist HLS. Dla źródła adaptacyjnego wtyczka sprawdza do trzech wariantów, zaczynając od najwyższej podanej rozdzielczości, i wymaga przynajmniej jednej poprawnej playlisty.
 - Preferowanie playlisty HLS Adaptive, a następnie źródeł o stałej jakości od najwyższej do najniższej.
 - Ponawianie wybranych przejściowych błędów sieciowych.
 - Diagnostyka działania w logach.
@@ -26,7 +26,7 @@ Lokalny scraper źródeł TVP VOD dla Nuvio. Po wybraniu filmu lub odcinka seria
 ## Ograniczenia
 
 - To dostawca źródeł odtwarzania, a nie katalog TVP VOD. Nie tworzy osobnych katalogów filmów, dokumentów, seriali ani programów w Nuvio.
-- Nie jest niezależnym dostawcą metadanych. Do wyszukiwania wykorzystuje tytuł i rok przekazane przez Nuvio/TMDB.
+- Nie jest niezależnym dostawcą metadanych. Nuvio przekazuje identyfikator TMDB, typ materiału i numery odcinka oraz sezonu. Wtyczka pobiera tytuł i rok z TMDB. Bez klucza API udostępnionego przez aplikację próbuje odczytać publiczną stronę TMDB bez dodatkowych aliasów. Sam link do TVP nie tworzy pozycji w katalogu Nuvio.
 - Ścisłe dopasowanie ogranicza ryzyko wskazania niewłaściwego materiału. Tytuły o różnych polskich i oryginalnych nazwach mogą nie zostać dopasowane.
 - Jeśli dane TVP nie pozwalają jednoznacznie ustalić sezonu lub odcinka, scraper może nie zwrócić źródła zamiast wybierać niewłaściwy materiał.
 - Wykorzystywane API TVP nie jest gwarantowanym, stabilnym API publicznym i może ulec zmianie.
@@ -34,7 +34,7 @@ Lokalny scraper źródeł TVP VOD dla Nuvio. Po wybraniu filmu lub odcinka seria
 
 ## Instalacja i aktualizacja
 
-Adres manifestu:
+Adres manifestu dla Nuvio
 
 https://raw.githubusercontent.com/anodakatoda/Nuvio-TV-P-VOD-PL/refs/heads/main/manifest.json
 
@@ -42,9 +42,7 @@ W Nuvio otwórz **Ustawienia → Wtyczki / Plugins**, dodaj repozytorium za pomo
 
 ## Testy
 
-Testy automatyczne można uruchomić poleceniem:
-
-node --test tests/tvpvod.test.js
+Uruchom testy w katalogu repozytorium poleceniem `node --test tests/tvpvod.test.js`.
 
 GitHub Actions uruchamia je automatycznie po zmianach w repozytorium. Testy obejmują m.in. dopasowywanie tytułów, mapowanie sezonów i odcinków, obsługę źródeł HLS oraz odrzucanie DRM.
 
