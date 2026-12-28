@@ -380,3 +380,159 @@ test('Wrong year cannot substitute for Marszałek Piłsudski',async()=>{
   assert.equal(ctx.variantUrl('https://test.invalid/f/main.m3u8?x=3','?v=1'),'https://test.invalid/f/main.m3u8?v=1');
   assert.ok(ctx.qualityScore({label:'540p'})>ctx.qualityScore({label:'360p'}));
 });
+
+// Reduced TVP responses. Inputs from the metadata provider are controlled.
+// Test the chosen ID before attempting any playback.
+for (const row of require('./tvp-sample.json')) {
+  test('TVP sample: '+row.title+' ('+row.year+')',async()=>{
+    const seen=[];
+    const {ctx}=metadataProvider(u=>{
+      if(u.hostname==='api.themoviedb.org')return row.type==='tv'?
+        {name:row.title,first_air_date:String(row.year)}:{title:row.title,release_date:String(row.year)};
+      if(u.pathname.includes('/search/'))return {items:row.item?[row.item]:[]};
+      if(u.pathname.endsWith('/seasons'))return row.seasons;
+      if(u.pathname.endsWith('/episodes'))return [row.episode];
+      if(u.pathname.endsWith('/videos/playlist')){
+        seen.push(+u.pathname.split('/')[3]);return {sources:{}};
+      }
+      return row.item;
+    });
+    await ctx.getStreams('123',row.type,1,1);
+    assert.deepEqual(seen,row.expected?[row.expected]:[]);
+  });
+}
+
+test('TMDB find resolves only a unique IMDb record of the right type',async()=>{
+  for(const movies of [[],[{id:123}],[{id:123},{id:456}]]){
+    const {ctx,calls}=metadataProvider(u=>{
+      if(u.pathname.includes('/find/'))return {movie_results:movies,tv_results:[{id:456}]};
+      if(u.hostname==='api.themoviedb.org')return {title:'Próba',release_date:'2021'};
+      return {items:[]};
+    });
+    await ctx.getStreams('imdb:tt1234567','movie');
+    assert.equal(new URL(calls[0]).pathname,'/3/find/tt1234567');
+    assert.equal(calls.length,movies.length===1?3:1);
+    if(movies.length===1)assert.equal(new URL(calls[1]).pathname,'/3/movie/123');
+  }
+});
+test('Nuvio episode suffix must agree with separate season parameters',async()=>{
+  const {ctx,calls}=metadataProvider(()=>({name:'Test',first_air_date:'2000',items:[]}));
+  await ctx.getStreams('tmdb:123:2:4','series',2,3);
+  await ctx.getStreams('tmdb:123:2:4','movie');
+  assert.equal(calls.length,0);
+  await ctx.getStreams('tmdb:123:2:4','series');
+  assert.equal(calls.length,2);
+});
+test('Simplified keyword still requires the complete title and year',async()=>{
+  for(const name of ['Tytuł','Tytuł. Dodatek']){
+    const {ctx,calls}=metadataProvider(u=>{
+      if(u.hostname==='api.themoviedb.org')return {title:'Tytuł: Dodatek',release_date:'2003'};
+      if(u.pathname.includes('/search/'))return {items:u.searchParams.get('keyword')==='Tytuł Dodatek'?[{id:7,title:name,year:2003}]:[]};
+      if(u.pathname.endsWith('/7'))return {title:name,id:7,year:2003};
+      return {sources:{}};
+    });
+    await ctx.getStreams(12,'movie');
+    assert.equal(calls.some(x=>x.includes('/7/videos/')),name!=='Tytuł');
+  }
+});
+test('Absolute numbering crosses TVP folders, ignores specials, rejects gaps and conflicts',async()=>{
+  const seasons=[{season_number:0,episode_count:3},{season_number:1,episode_count:98},{season_number:2,episode_count:9}];
+  const {ctx}=metadataProvider(u=>u.pathname.endsWith('/seasons')?
+    [{id:1,title:'1–100',number:1},{id:2,title:'101–200',number:2}]:
+    u.pathname.includes('/1/episodes')?[{number:99,id:510,title:'odc. 99'}]:
+    [{number:101,id:512,title:'odc. 101'}]);
+  const pick=(sn,ep,list)=>ctx.getSerialEpisode({id:9},sn,ep,list);
+  assert.equal((await pick(2,1,seasons)).id,'510');
+  assert.equal((await pick(2,3,seasons)).id,'512');
+  assert.equal(await pick(2,2,seasons),null);
+  assert.equal(await pick(2,10,seasons),null);
+  assert.equal(await pick(2,3,[seasons[2]]),null);
+  assert.equal(await pick(2,3,[...seasons,seasons[1]]),null);
+  assert.equal(await pick(2,3,undefined),null);
+});
+test('A pilot from another year and a different TVP id cannot confirm year exceptions',async()=>{
+  const {ctx}=metadataProvider(u=>u.pathname.endsWith('/seasons')?
+    [{id:1,title:'1–100',display:'1 - 100',number:1}]:[{id:8,number:1,year:2010}]);
+  assert.equal(await ctx.getSerialEpisode({id:42,checkPilot:true,year:2000},1,1),null);
+  assert.equal(ctx.verifiedPremiere({title:'Komisarz Alex',id:111},2011,2012),false);
+  assert.equal(ctx.verifiedPremiere({title:'Inny',id:277681},2011,2012),false);
+});
+test('HLS checks high, middle and lowest, never requests segments',async()=>{
+  const {ctx,calls}=metadataProvider(u=>u.pathname==='/0.m3u8'?'#EXTM3U\n#EXTINF:4,\nx.ts':'bad');
+  const body='#EXTM3U\n'+[240,360,540,720,1080].map((h,i)=>
+    '#EXT-X-STREAM-INF:BANDWIDTH=200000,RESOLUTION=1920x'+h+'\n'+i+'.m3u8').join('\n');
+  assert.equal(await ctx.checkVariant(body,'https://cdn.invalid/main.m3u8'),true);
+  assert.deepEqual(calls.map(x=>new URL(x).pathname),['/4.m3u8','/2.m3u8','/0.m3u8']);
+});
+test('Single HLS variant retries a transient error once, never a 403',async()=>{
+  for(const status of [503,403]){
+    let count=0;
+    const {ctx}=metadataProvider(u=>{
+      if(u.hostname==='vod.tvp.pl')return {sources:{HLS:'//cdn.invalid/master.m3u8'}};
+      if(u.pathname==='/master.m3u8')return '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=30000\na.m3u8';
+      if(++count===1)throw Object.assign(Error('failure'),{status});
+      return '#EXTM3U\n#EXTINF:3,\npart.ts';
+    });
+    const data=await ctx.playlistStreams('4','Film');
+    assert.equal(count,status===503?2:1);
+    assert.equal(data.length,status===503?1:0);
+    if(data.length)assert.equal(data[0].url,'https://cdn.invalid/master.m3u8');
+  }
+});
+
+test('Refresh a stale HLS address once, never replay a rejected URL or retry access denials', async()=>{
+  for(const mode of ['ip','gone','same','denied','protected','child','twice']){
+    const {ctx}=metadataProvider(()=>{});
+    let api=0,probes=0;
+    ctx.fetch=async (url,options)=>{
+      assert.equal(options.headers['User-Agent'],undefined);
+      options.headers['User-Agent']='bridge';
+      if(url.includes('/videos/playlist')){
+        assert.equal(options.headers['Cache-Control'],'no-cache');
+        api++;
+        return {ok:true,json:async()=>({sources:{HLS:'https://test.invalid/'+(api===1||mode==='same'?'old':'new')+'.m3u8'}})};
+      }
+      probes++;
+      if(mode==='child' && url.includes('old'))return {ok:true,url,text:async()=>'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=500\nchild.m3u8'};
+      if(mode==='protected')return {ok:true,url,text:async()=>'#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES\n#EXTINF:4,\nx.ts'};
+      if(url.includes('new') && mode!=='twice')return {ok:true,url,text:async()=>'#EXTM3U\n#EXTINF:4,\nx.ts'};
+      return {ok:false,status:mode==='gone'?410:403,headers:{get:()=>mode==='denied'?null:'IP diff'}};
+    };
+    const streams=await ctx.playlistStreams(23,'Film');
+    assert.equal(api,['protected','denied'].includes(mode)?1:2,mode);
+    assert.equal(probes,mode==='child'?3:mode==='same'?1:api,mode);
+    assert.equal(streams.length,['child','ip','gone'].includes(mode)?1:0,mode);
+    if(streams.length){
+      assert.equal(streams[0].url,'https://test.invalid/new.m3u8');
+      assert.equal(streams[0].headers['User-Agent'],undefined);
+    }
+  }
+});
+test('Reject HTTP downgrade on child playlist redirect',async()=>{
+  const {ctx}=metadataProvider(()=>{});
+  ctx.fetch=async()=>({ok:true,url:'http://test.invalid/child',text:async()=>'#EXTM3U\n#EXTINF:4,\nx.ts'});
+  assert.equal(await ctx.checkVariant('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=123\nv.m3u8','https://test.invalid/main'),false);
+});
+test('Large movie search narrows by year and still checks details',async()=>{
+  for(const year of [1996,2001]){
+    const movie={id:342392,title:'Film',year:1996};
+    const {ctx,calls}=metadataProvider(u=>{
+      if(u.pathname.endsWith('/342392'))return {...movie,year};
+      if(u.searchParams.get('keyword')==='Film 1996')return {items:[movie]};
+      return {items:[movie],meta:{totalCount:4424}};
+    });
+    const data=await ctx.tvpSearch('Film','movie',1996);
+    assert.equal(data.length,year===1996?1:0);
+    assert.equal(calls.length,3);
+  }
+});
+test('Same movie title and year require a shared broadcast ID and runtime to merge',async()=>{
+  for(const [code,duration,expected] of [['AUD-123',4885,1],['AUD-124',4885,0],['AUD-123',4210,0],[null,4885,0]]){
+    const rows=[1,2].map(id=>({title:'Zielone kasztany',id,year:1985,type:'VOD'}));
+    const {ctx}=metadataProvider(u=>u.pathname.includes('/search/')?rows:
+      u.pathname.endsWith('/1')?{...rows[0],szarpId:'AUD-123',duration:4885}:{...rows[1],szarpId:code,duration});
+    const result=await ctx.tvpSearch(rows[0].title,'movie',1985);
+    assert.equal(result.length,expected);
+    if(expected)assert.equal(result[0].id,2);
+  }
+});

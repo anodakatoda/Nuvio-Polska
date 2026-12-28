@@ -7,7 +7,7 @@ var TVP_API = 'https://vod.tvp.pl/api/products';
 var TMDB_WEB = 'https://www.themoviedb.org';
 var TMDB_API = 'https://api.themoviedb.org/3';
 var REQUEST_ATTEMPTS = 2;
-var SCRAPER_VERSION = '2.6.3';
+var SCRAPER_VERSION = '2.6.5';
 var HEADERS = {
   'Referer': 'https://vod.tvp.pl/',
   'Accept': 'application/json, text/plain, */*'
@@ -83,13 +83,21 @@ function retryDelay(response) {
   return isFinite(date) ? Math.max(0, date - Date.now()) : 1000;
 }
 function request(url, responseType, attempt) {
-  return fetch(url, { method: 'GET', headers: HEADERS }).then(function (response) {
+  // The Nuvio bridge may add a User-Agent directly to the supplied object.
+  var headers = { Referer: HEADERS.Referer, Accept: HEADERS.Accept };
+  if (url.indexOf('/videos/playlist?') >= 0) headers['Cache-Control'] = 'no-cache';
+  return Promise.resolve().then(function () {
+    return fetch(url, { method: 'GET', headers: headers });
+  }).then(function (response) {
     if (!response || !response.ok) {
       var status = response ? response.status : 0;
       var error = new Error('HTTP ' + (status || 'no response'));
       error.status = status;
       if (status === 403 && response.headers && typeof response.headers.get === 'function' &&
-          /IP diff/i.test(response.headers.get('x-error-message') || '')) diagnostic('TVP_IP_MISMATCH');
+          /IP diff/i.test(response.headers.get('x-error-message') || '')) {
+        error.ipMismatch = true;
+        diagnostic('TVP_IP_MISMATCH');
+      }
       if (status === 429) error.wait = retryDelay(response);
       throw error;
     }
@@ -127,6 +135,21 @@ function request(url, responseType, attempt) {
 function getJson(url) { return request(url, 'json', 1); }
 function getText(url) { return request(url, 'text', 1); }
 
+// Some Nuvio hosts can pass an unresolved IMDb title id to getStreams.
+function resolveMetadata(id, type) {
+  if (!/^tt/.test(id)) return getTmdbMetadata(id, type);
+  var key = typeof TMDB_API_KEY !== 'undefined' && TMDB_API_KEY;
+  if (!key) { diagnostic('TMDB_FIND_NO_KEY'); return Promise.resolve(null); }
+  return getJson(TMDB_API + '/find/' + id + '?external_source=imdb_id&language=pl-PL&api_key=' +
+    encodeURIComponent(key)).then(function (data) {
+      var rows = type === 'movie' ? data.movie_results : data.tv_results;
+      if (!Array.isArray(rows) || rows.length !== 1 || !rows[0] || !/^[1-9]\d*$/.test(String(rows[0].id))) {
+        diagnostic('TMDB_FIND_AMBIGUOUS');
+        return null;
+      }
+      return getTmdbMetadata(String(rows[0].id), type);
+    });
+}
 function getTmdbMetadata(tmdbId, mediaType) {
   var key = typeof TMDB_API_KEY !== 'undefined' ? String(TMDB_API_KEY || '') : '';
   var pageUrl = TMDB_WEB + (mediaType === 'tv' ? '/tv/' : '/movie/') + encodeURIComponent(String(tmdbId));
@@ -150,7 +173,7 @@ function getTmdbMetadata(tmdbId, mediaType) {
       if (Array.isArray(entries)) entries.forEach(function (row) {
         if (row && row.iso_3166_1 === 'PL' && typeof row.title === 'string') names.push(cleanText(row.title));
       });
-      if (title) return { title: title, original: names, year: extractProductionYear({
+      if (title) return { title: title, original: names, seasons: data.seasons, year: extractProductionYear({
         release_date: data.release_date, first_air_date: data.first_air_date,
         production_year: data.production_year, year: data.year
       }) };
@@ -214,12 +237,16 @@ function uniqueById(items) {
 }
 // Only follow pagination explicitly advertised by TVP. Limit work per lookup
 // and reject repeated pages when the server ignores the offset.
-function tvpPages(url) {
+function tvpPages(url, narrowUrl) {
   var rows = [], pages = 0, seenPages = [];
   function next(offset) {
     var pageUrl = url + (offset ? '&firstResult=' + offset + '&maxResults=100' : '');
     return getJson(pageUrl).then(function (data) {
       var items = asArray(data), meta = data.meta || (data.data && data.data.meta);
+      if (!offset && narrowUrl && meta && items.length && +meta.totalCount > 8 * items.length) {
+        diagnostic('TVP_SEARCH_WITH_YEAR');
+        return tvpPages(narrowUrl);
+      }
       var signature = JSON.stringify(items.map(function (row) { return row && row.id; }));
       if (offset && (!items.length || seenPages.indexOf(signature) >= 0 || (meta && meta.firstResult != null && +meta.firstResult !== offset) ||
           (items[0] && rows[0] && items[0].id != null && items[0].id === rows[0].id))) {
@@ -230,7 +257,7 @@ function tvpPages(url) {
       rows = rows.concat(items);
       pages++;
       if (meta && items.length && offset + items.length < +meta.totalCount) {
-        if (pages < 4) return next(offset + items.length);
+        if (pages < 8) return next(offset + items.length);
         throw new Error('TVP_PAGE_LIMIT');
       }
       var seen = Object.create(null);
@@ -246,13 +273,28 @@ function tvpPages(url) {
   }
   return next(0);
 }
-function tvpSearch(title, mediaType, requestedYear, original) {
+// A simplified keyword is for retrieval only. Verify against the full title.
+// Production and premiere can be in different years. Keep the exception
+// tied to the verified TVP record, both dates and a full normalized title.
+function verifiedPremiere(item, production, premiere) {
+  var dates = {
+    '277681': ['komisarzalex', 2011, 2012],
+    '277723': ['stawkawiekszanizzycie', 1967, 1968],
+    '388529': ['koronakrolow', 2017, 2018]
+  };
+  var row = dates[String(item.id)];
+  return !!row && row[0] === normalizeTitle(item.title) && row[1] === production && row[2] === premiere;
+}
+function tvpSearch(title, mediaType, requestedYear, original, keyword, attempt) {
+  attempt = attempt || 1;
   var kind = mediaType === 'tv' ? 'SERIAL' : 'VOD';
   var url = TVP_API + '/vods/search/' + kind +
-    '?lang=pl&platform=BROWSER&keyword=' + encodeURIComponent(title);
+    '?lang=pl&platform=BROWSER&keyword=' + encodeURIComponent(keyword || title);
   diagnostic('TVP search: type=' + kind + ', title="' + title + '"' +
     (requestedYear ? ', year=' + requestedYear : ''));
-  return tvpPages(url).then(function (items) {
+  var narrowUrl = mediaType === 'movie' && requestedYear ?
+    url + '%20' + encodeURIComponent(String(requestedYear)) : null;
+  return tvpPages(url, narrowUrl).then(function (items) {
     var matches = uniqueById(items.filter(function (item) {
       return item && item.id && item.title && !isExplicitlyPaid(item) && titlesMatch(item.title, title);
     }));
@@ -270,11 +312,19 @@ function tvpSearch(title, mediaType, requestedYear, original) {
     var exact = items.filter(function (item) { return item && titlesMatch(item.title, title); });
     var wrongYear = requestedYear && exact.every(function (item) {
       var year = extractProductionYear(item);
-      return year && year !== requestedYear && !isExplicitlyPaid(item);
+      return year && year !== requestedYear && !isExplicitlyPaid(item) &&
+        !(mediaType === 'tv' && (verifiedPremiere(item, year, requestedYear) || year > requestedYear));
     });
-    if (names.length && (!exact.length || wrongYear)) {
+    if (attempt < 3 && names.length && (!exact.length || wrongYear)) {
       diagnostic('TVP_ALTERNATE_TITLE');
-      return tvpSearch(names[0], mediaType, requestedYear, names.slice(1));
+      return tvpSearch(names[0], mediaType, requestedYear, names.slice(1), null, attempt + 1);
+    }
+    if (!exact.length && !keyword && attempt < 3) {
+      var simple = title.replace(/[^a-zA-Z0-9ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+/g, ' ').trim();
+      if (simple.length >= 4 && simple !== title) {
+        diagnostic('TVP_KEYWORD_NORMALIZED');
+        return tvpSearch(title, mediaType, requestedYear, [], simple, attempt + 1);
+      }
     }
     if (mediaType !== 'movie') return matches;
     if (!requestedYear) {
@@ -287,7 +337,7 @@ function tvpSearch(title, mediaType, requestedYear, original) {
       return getJson(TVP_API + '/vods/' + encodeURIComponent(String(item.id)) +
         '?lang=pl&platform=BROWSER').then(function (detail) {
         if (!validDetail(item, detail)) return { item: item, blocked: true };
-        return { item: item, year: extractProductionYear(detail) || searchYear };
+        return { item: item, detail: detail, year: extractProductionYear(detail) || searchYear };
       }).catch(function (error) {
         diagnostic('Movie metadata lookup failed for ' + item.id + ': ' +
           (error && error.message ? error.message : String(error)));
@@ -300,6 +350,20 @@ function tvpSearch(title, mediaType, requestedYear, original) {
       var wrong = resolved.filter(function (entry) { return entry.year && entry.year !== Number(requestedYear); });
       if (unknown.length) diagnostic('Movie candidates without verified year: ' +
         unknown.map(function (entry) { return entry.item.id; }).join(', '));
+      // TVP can publish multiple product IDs for the very same broadcast.
+      if (known.length > 1 && !unknown.length) {
+        var first = known[0].detail;
+        if (first && /^AUD-[A-Za-z0-9]+$/.test(first.szarpId) && first.duration > 0 &&
+            known.every(function (entry) {
+              var d = entry.detail;
+              return d && d.szarpId === first.szarpId && d.duration === first.duration &&
+                d.title === first.title && extractProductionYear(d) === Number(requestedYear);
+            })) {
+          known.sort(function (a,b) { return Number(b.item.id) - Number(a.item.id); });
+          diagnostic('TVP_DUPLICATE_BROADCAST');
+          return [known[0].item];
+        }
+      }
       if (known.length !== 1 || unknown.length) {
         diagnostic('Movie stopped: year match is missing or ambiguous; refusing unsafe selection');
         return [];
@@ -381,7 +445,7 @@ function episodeRange(season, seasons, episodes, sn) {
   if (prior.start === 1 && !numbered.some(function (item) { return +item.number === prior.end + 1; })) return null;
   return { start: prior.end + 1, end: Infinity };
 }
-function findEpisode(episodes, requested, requestedSeason, season, seasons) {
+function findEpisode(episodes, requested, requestedSeason, season, seasons, absoluteMode) {
   var wanted = Number(requested), sn = Number(requestedSeason);
   episodes = episodes.filter(function (item) {
     if (!item || !item.id || !numberMatches(item.seasonNumber, sn) || !numberMatches(item.season_number, sn)) return false;
@@ -390,12 +454,12 @@ function findEpisode(episodes, requested, requestedSeason, season, seasons) {
     return numberMatches(ref.number, sn) && numberMatches(ref.seasonNumber, sn) &&
       numberMatches(ref.season_number, sn) && (ref.id == null || String(ref.id) === String(season.id));
   });
-  var range = episodeRange(season, seasons, episodes, sn);
+  var range = absoluteMode ? null : episodeRange(season, seasons, episodes, sn);
   var target = range ? range.start + wanted - 1 : wanted;
   if (range && target > range.end) return null;
   // A generic number in a later season can be a series-wide ordinal, even
   // when its value is small. A missing start must not silently shift the list.
-  var localSequence = sn <= 1 || episodes.some(function (item) {
+  var localSequence = absoluteMode || sn <= 1 || episodes.some(function (item) {
     return item && +item.number === 1 && numberMatches(item.seasonNumber, sn) &&
       numberMatches(item.season && item.season.number, sn);
   });
@@ -433,19 +497,85 @@ function findEpisode(episodes, requested, requestedSeason, season, seasons) {
   });
   return matches.length === 1 ? matches[0] : null;
 }
-function getSerialEpisode(serial, seasonNumber, episodeNumber) {
+function groupedRange(season) {
+  // TVP folders such as "101–200" are absolute intervals, not TV seasons.
+  var match = cleanText(season.title).match(/^(\d+)\s*[-–—]\s*(\d*)$/);
+  if (!match || !+match[1]) return null;
+  var display = seasonRange(season);
+  var end = +match[2] || (display && display.end);
+  if (!end || end < +match[1] || (display && (display.start < +match[1] || display.end > end))) return null;
+  return {start:+match[1], end:end};
+}
+function absoluteEpisode(seasons, sn, ep) {
+  if (sn === 1 && !Array.isArray(seasons)) return ep;
+  if (!Array.isArray(seasons) || sn < 1 || sn > seasons.length) return null;
+  var total = 0;
+  for (var n = 1; n <= sn; n++) {
+    var rows = seasons.filter(function (s) { return s && s.season_number === n; });
+    if (rows.length !== 1 || !Number.isSafeInteger(rows[0].episode_count) || rows[0].episode_count < 1) return null;
+    if (n === sn) return ep <= rows[0].episode_count ? total + ep : null;
+    total += rows[0].episode_count;
+  }
+  return null;
+}
+function getSerialEpisode(serial, seasonNumber, episodeNumber, tmdbSeasons) {
   var base = TVP_API + '/vods/serials/' + encodeURIComponent(String(serial.id));
   var query = '?lang=pl&platform=BROWSER';
   return tvpPages(base + '/seasons' + query).then(function (seasons) {
-    var season = findSeason(seasons, seasonNumber);
+    var grouped = +seasonNumber > 0 && seasons.some(function (s) {
+      return s && /^\d+\s*[-–—]\s*\d*$/.test(cleanText(s.title));
+    });
+    // A single "Odcinki" list may be a rolling window (e.g. 3024–3163).
+    // E01 must never be treated as the oldest currently available episode.
+    var single = !grouped && seasons.some(function (s) { return s && /^odcinki$/i.test(cleanText(s.title)); }) && findSeason(seasons, 1);
+    var continuous = +seasonNumber > 0 && single && /^odcinki$/i.test(cleanText(single.title)) &&
+      seasons.every(function (s) { return s === single || !s || +s.number === 0 ||
+        /^(extra|specjalne|materiały)$/i.test(cleanText(s.title)); });
+    var season, absolute;
+    if (grouped) {
+      absolute = absoluteEpisode(tmdbSeasons, +seasonNumber, +episodeNumber);
+      var folders = seasons.filter(function (s) {
+        var range = s && groupedRange(s);
+        return range && absolute >= range.start && absolute <= range.end;
+      });
+      if (folders.length !== 1) { diagnostic('TVP_GROUP_UNCERTAIN'); return null; }
+      season = folders[0];
+      if (!+season.number || findSeason(seasons, +season.number) !== season) return null;
+    } else if (continuous) {
+      absolute = absoluteEpisode(tmdbSeasons, +seasonNumber, +episodeNumber);
+      var bounds = seasonRange(single);
+      if (!absolute || (bounds && (absolute < bounds.start || absolute > bounds.end))) return null;
+      season = single;
+    } else {
+      season = findSeason(seasons, seasonNumber);
+    }
+    if (serial.checkPilot && !grouped && !continuous) return null;
     if (!season || !season.id || isExplicitlyPaid(season)) {
       diagnostic('TVP_SEASON: S' + seasonNumber + '; TVP seasons=' +
         seasons.map(function (s) { return cleanText(s && (s.title || s.number) || ''); }).join(', '));
       return null;
     }
-    return tvpPages(base + '/seasons/' + encodeURIComponent(season.id) + '/episodes' + query)
-      .then(function (episodes) {
-        var result = findEpisode(episodes, episodeNumber, seasonNumber, season, seasons);
+    function load(folder) {
+      return tvpPages(base + '/seasons/' + encodeURIComponent(folder.id) + '/episodes' + query);
+    }
+    function byNumber(rows, folder, number) {
+      var eligible = rows.filter(function (row) { return row && +row.number === number; });
+      var result = findEpisode(eligible, number, +folder.number, folder, [], true);
+      if (result) result.method = 'absolute';
+      return result;
+    }
+    var pilotFolder = serial.checkPilot && findSeason(seasons, 1);
+    if (serial.checkPilot && (!pilotFolder || !pilotFolder.id || isExplicitlyPaid(pilotFolder) ||
+        !seasonRange(pilotFolder) || seasonRange(pilotFolder).start !== 1)) return null;
+    var ready = serial.checkPilot ? load(pilotFolder).then(function (rows) {
+      var pilot = byNumber(rows, pilotFolder, 1);
+      if (!pilot || extractProductionYear(pilot.item) !== serial.year) return null;
+      return pilotFolder === season ? rows : load(season);
+    }) : load(season);
+    return ready.then(function (episodes) {
+        if (!episodes) return null;
+        var result = (grouped || continuous) ? byNumber(episodes, season, absolute) :
+          findEpisode(episodes, episodeNumber, seasonNumber, season, seasons);
         if (!result || !result.item || !result.item.id) {
           diagnostic('TVP_EPISODE: S' + seasonNumber + 'E' + episodeNumber +
             '; episodes returned=' + episodes.length);
@@ -460,7 +590,7 @@ function getSerialEpisode(serial, seasonNumber, episodeNumber) {
         return {
           id: String(result.item.id),
           title: cleanText(result.item.title || serial.title || 'TVP VOD'),
-          seasonTitle: cleanText(season.title || ('Sezon ' + seasonNumber)),
+          seasonTitle: (grouped || continuous) ? 'Sezon ' + seasonNumber : cleanText(season.title || ('Sezon ' + seasonNumber)),
           episodeNumber: Number(episodeNumber)
         };
       });
@@ -540,7 +670,7 @@ function variantUrl(base, path) {
   });
   return origin[0] + '/' + parts.join('/') + (suffix ? suffix[0] : '');
 }
-function checkVariant(manifest, base) {
+function checkVariant(manifest, base, candidate) {
   var variants = [], heights = Object.create(null), pending = false, height = 0;
   manifest.split(/\r?\n/).forEach(function (raw) {
     var line = raw.trim();
@@ -555,15 +685,24 @@ function checkVariant(manifest, base) {
     }
   });
   variants.sort(function (a,b) { return heights[b] - heights[a]; });
+  // Spread probes across the ladder instead of sampling only the top bitrates.
+  if (variants.length > 3) variants = [variants[0], variants[Math.floor(variants.length / 2)], variants[variants.length - 1]];
   // Probe at most three playlists, highest advertised resolution first.
   function probe(index) {
     if (index >= variants.length || index >= 3) return Promise.resolve(false);
-    return request(variants[index], 'text', REQUEST_ATTEMPTS).then(function (body) {
-      if (protectedHls(body)) return false;
-      if (validHls(body) && /^#EXTINF:/m.test(body)) return true;
+    // Retry transient network errors once when no lower variant exists.
+    return request(variants[index], 'hls', variants.length === 1 ? 1 : REQUEST_ATTEMPTS).then(function (response) {
+      if (!/^https:\/\//i.test(response.url)) return probe(index + 1);
+      var body = response.body;
+      if (protectedHls(body)) { diagnostic('TVP_HLS_PROTECTED'); return false; }
+      if (validHls(body) && /^[ \t]*#EXTINF:/m.test(body)) return true;
       return probe(index + 1);
     }, function (error) {
       diagnostic('TVP_HLS_VARIANT_HTTP: ' + (error.status || 0));
+      if (error.ipMismatch || error.status === 410) {
+        if (candidate) candidate.stale = true;
+        return false;
+      }
       if (error.status === 429 || error.status === 403 || error.status === 401) return false;
       return probe(index + 1);
     });
@@ -603,7 +742,7 @@ function probeHls(candidate) {
       diagnostic('TVP_HLS_PROTECTED');
       return null;
     }
-    if (!validHls(manifest)) {
+    if (!/^https:\/\//i.test(response.url) || !validHls(manifest)) {
       diagnostic('TVP_HLS_INVALID: source ' + (candidate.index + 1));
       return null;
     }
@@ -619,17 +758,18 @@ function probeHls(candidate) {
       isMaster: isMaster, inspected: true
     };
     if (!isMaster) return result;
-    return checkVariant(manifest, response.url).then(function (valid) {
+    return checkVariant(manifest, response.url, candidate).then(function (valid) {
       if (!valid) diagnostic('TVP_HLS_VARIANT: no usable variant in sample');
       return valid ? result : null;
     });
   }).catch(function (error) {
+    if (error && (error.ipMismatch || error.status === 410)) candidate.stale = true;
     diagnostic('TVP_HLS_HTTP: inspection failed for source #' + (candidate.index + 1) +
       ': ' + (error && error.message ? error.message : String(error)));
     return null;
   });
 }
-function playlistStreams(videoId, title) {
+function playlistStreams(videoId, title, previous) {
   var url = TVP_API + '/' + encodeURIComponent(videoId) +
     '/videos/playlist?platform=BROWSER&videoType=MOVIE';
   diagnostic('Playlist request: videoId=' + videoId);
@@ -645,7 +785,11 @@ function playlistStreams(videoId, title) {
     hls.forEach(function (source, index) {
       if (isExplicitlyPaid(source)) return;
       var src = typeof source === 'string' ? source : (source && (source.src || source.url));
-      if (typeof src !== 'string' || !/^https:\/\//i.test(src) || seen[src]) return;
+      if (typeof src === 'string') {
+        src = src.trim();
+        if (/^\/\/[^/]/.test(src)) src = 'https:' + src;
+      }
+      if (typeof src !== 'string' || !/^https:\/\/[^\s/?#@]+(?:[/?#][^\s]*)?$/i.test(src) || seen[src] || (previous && previous[src])) return;
       seen[src] = true;
       candidates.push({ source: source, src: src, index: index, score: qualityScore(source) });
     });
@@ -654,6 +798,12 @@ function playlistStreams(videoId, title) {
     // Prefer adaptive masters, then fixed sources by descending quality.
     return Promise.all(candidates.map(inspectHlsManifest)).then(function (ranked) {
       ranked = ranked.filter(Boolean);
+      // Ask TVP once for a fresh public URL. Never replay a rejected URL.
+      if (!ranked.length && !previous && candidates.length &&
+          candidates.every(function (entry) { return entry.stale; })) {
+        diagnostic('TVP_HLS_REFRESH: videoId=' + videoId);
+        return playlistStreams(videoId, title, seen);
+      }
       ranked.sort(function (a, b) {
         return Number(!!b.isMaster) - Number(!!a.isMaster) ||
           b.score - a.score || (b.bandwidth || 0) - (a.bandwidth || 0) || a.index - b.index;
@@ -670,7 +820,7 @@ function playlistStreams(videoId, title) {
           title: cleanText(title) + ' — ' + cleanText(label),
           url: candidate.src,
           quality: String(label),
-          headers: HEADERS
+          headers: { Referer: HEADERS.Referer, Accept: '*/*' }
         };
       });
       diagnostic('Playlist result: HLS entries=' + hls.length + ', usable=' + streams.length +
@@ -714,12 +864,18 @@ function resolveSerialCandidates(serials, requestedYear) {
   if (serials.length > 1 && !requestedYear) return Promise.resolve([]);
   return Promise.all(serials.map(function (item) {
     var year = extractProductionYear(item);
-    if (requestedYear && year && year !== requestedYear) return null;
+    var premiere = verifiedPremiere(item, year, requestedYear);
+    var checkPilot = serials.length === 1 && requestedYear && year && year > requestedYear;
+    if (requestedYear && year && year !== requestedYear && !checkPilot && !premiere) return null;
     return getJson(TVP_API + '/vods/serials/' + encodeURIComponent(String(item.id)) +
       '?lang=pl&platform=BROWSER').then(function (detail) {
         if (!validDetail(item, detail)) return null;
         var actual = extractProductionYear(detail) || year;
-        if (requestedYear && actual && requestedYear !== actual) return null;
+        if (requestedYear && actual && requestedYear !== actual) {
+          if (premiere && actual === year) return {id:item.id, title:item.title, year:requestedYear};
+          if (!checkPilot || actual !== year) return null;
+          return {id:item.id, title:item.title, year:requestedYear, checkPilot:true};
+        }
         return { id: item.id, title: item.title, year: actual };
       });
   })).then(function (entries) {
@@ -731,7 +887,7 @@ function resolveSerialCandidates(serials, requestedYear) {
     return matches;
   });
 }
-function seriesStreams(title, year, season, episode, original) {
+function seriesStreams(title, year, season, episode, original, tmdbSeasons) {
   if (season == null || season === '' || !Number.isInteger(Number(season)) || Number(season) < 0 ||
       !Number.isInteger(Number(episode)) || Number(episode) < 1) {
     diagnostic('Series stopped: invalid season/episode parameters');
@@ -744,7 +900,7 @@ function seriesStreams(title, year, season, episode, original) {
     }
     return resolveSerialCandidates(serials, year).then(function (selectedSerials) {
       if (!selectedSerials.length) return [];
-      return getSerialEpisode(selectedSerials[0], season, episode).then(function (selected) {
+      return getSerialEpisode(selectedSerials[0], season, episode, tmdbSeasons).then(function (selected) {
         if (!selected) return [];
         var label = title + ' — ' + selected.seasonTitle + ', odc. ' + selected.episodeNumber;
         return safePlaylist(selected.id, label);
@@ -758,12 +914,20 @@ function getStreams(tmdbId, mediaType, season, episode) {
     ', season=' + String(season == null ? '(missing)' : season) +
     ', episode=' + String(episode == null ? '(missing)' : episode));
   var normalizedType = mediaType === 'series' ? 'tv' : mediaType;
-  tmdbId = String(tmdbId || '').trim().replace(/^tmdb:/i, '');
-  if (!/^[1-9]\d*$/.test(tmdbId) || (normalizedType !== 'movie' && normalizedType !== 'tv')) {
+  tmdbId = String(tmdbId || '').trim().toLowerCase();
+  var parsed = tmdbId.match(/^(?:(?:tmdb[:\/])?([1-9]\d*)|(?:imdb:)?(tt\d{7,10}))(?::(\d+):(\d+))?$/);
+  if (parsed && parsed[3] != null) {
+    if (normalizedType !== 'tv' || !numberMatches(season, +parsed[3]) ||
+        !numberMatches(episode, +parsed[4])) return Promise.resolve([]);
+    season = +parsed[3];
+    episode = +parsed[4];
+  }
+  tmdbId = parsed && (parsed[1] || parsed[2]);
+  if (!tmdbId || (normalizedType !== 'movie' && normalizedType !== 'tv')) {
     diagnostic('Stopped: missing TMDB id or unsupported media type');
     return Promise.resolve([]);
   }
-  return getTmdbMetadata(tmdbId, normalizedType).then(function (metadata) {
+  return resolveMetadata(tmdbId, normalizedType).then(function (metadata) {
     var title = metadata && metadata.title, year = metadata && metadata.year, original = metadata && metadata.original;
     if (!title) { diagnostic('TVP_METADATA: missing title'); return []; }
     diagnostic('TMDB title resolved: "' + title + '"' + (year ? ' (' + year + ')' : ''));
@@ -771,7 +935,7 @@ function getStreams(tmdbId, mediaType, season, episode) {
       if (!year) diagnostic('TMDB release year unavailable; year-safe movie matching cannot be guaranteed');
       return movieStreams(title, year, original);
     }
-    return seriesStreams(title, year, season, episode, original);
+    return seriesStreams(title, year, season, episode, original, metadata.seasons);
   }).then(function (streams) {
     diagnostic('Completed: streams returned=' + streams.length);
     return streams;

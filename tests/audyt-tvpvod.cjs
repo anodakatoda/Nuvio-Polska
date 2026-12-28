@@ -171,7 +171,7 @@ async function audit(){
   await check('TVP • identyczna kolejna strona',{pages:()=>({
     meta:{firstResult:0,totalCount:8},items:[{id:20,title:'Inny'}]})},2,attempts);
   await check('TVP • limit stron',{pages:offset=>({
-    meta:{firstResult:offset,totalCount:1000},items:[{id:20+offset,title:'Inny'}]})},4,attempts);
+    meta:{firstResult:offset,totalCount:1000},items:[{id:20+offset,title:'Inny'}]})},8,attempts);
   await check('TVP • druga strona odcinków',{episodePages:u=>{
     const start=Number(new URL(u).searchParams.get('firstResult')||0);
     return {items:list(19).slice(start,start+8),meta:{totalCount:13,firstResult:start}};
