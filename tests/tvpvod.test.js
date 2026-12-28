@@ -49,6 +49,7 @@ test('labelled adaptive HLS master is preferred over a higher fixed-quality vari
     };
     if (url === masterUrl) return '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=3840x2160\nhigh.m3u8';
     if (url.includes('fixed-2160.m3u8')) return '#EXTM3U\n#EXTINF:6,\nsegment.ts';
+    if (url.startsWith('https://cdn.example/')) return '#EXTM3U\n#EXTINF:6,\nsegment.ts';
     throw new Error('Unexpected URL: ' + url);
   });
   const streams = await getStreams('456', 'movie');
@@ -68,6 +69,7 @@ test('single labelled master manifest remains adaptive', async () => {
       sources: { HLS: [{ src: masterUrl, label: '1080p' }] }
     };
     if (url === masterUrl) return '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080\nvariant.m3u8';
+    if (url.startsWith('https://cdn.example/')) return '#EXTM3U\n#EXTINF:6,\nsegment.ts';
     throw new Error('Unexpected URL: ' + url);
   });
   const streams = await getStreams('456', 'movie');
@@ -94,6 +96,7 @@ test('TVP number is authoritative over conflicting episodeNumber', async () => {
       return { sources: { HLS: [{ src: 'https://cdn.example/101/master.m3u8', label: '1080p' }] } };
     }
     if (url.includes('/100/videos/playlist')) throw new Error('Wrong episode selected');
+    if (url.startsWith('https://cdn.example/')) return '#EXTM3U\n#EXTINF:6,\nsegment.ts';
     throw new Error('Unexpected URL: ' + url);
   });
   const streams = await getStreams('123', 'tv', 1, 1);
@@ -138,6 +141,7 @@ test('nested DRM metadata is rejected', async () => {
       security: { protection: { type: 'widevine' } },
       sources: { HLS: [{ src: 'https://cdn.example/protected.m3u8', label: '1080p' }] }
     };
+    if (url.startsWith('https://cdn.example/')) return '#EXTM3U\n#EXTINF:6,\nsegment.ts';
     throw new Error('Unexpected URL: ' + url);
   });
   assert.equal((await getStreams('456', 'movie')).length, 0);
@@ -155,6 +159,7 @@ test('all labelled HLS qualities are returned from highest to lowest', async () 
         { src: 'https://cdn.example/1080.m3u8', label: '1080p' }
       ] }
     };
+    if (url.startsWith('https://cdn.example/')) return '#EXTM3U\n#EXTINF:6,\nsegment.ts';
     throw new Error('Unexpected URL: ' + url);
   });
   const streams = await getStreams('456', 'movie');
@@ -179,6 +184,7 @@ test('unlabelled HLS manifests are ranked by master-playlist resolution', async 
     };
     if (url.includes('/low/master.m3u8')) return '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1500000,RESOLUTION=1280x720\nlow.m3u8';
     if (url.includes('/high/master.m3u8')) return '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,RESOLUTION=3840x2160\nhigh.m3u8';
+    if (url.startsWith('https://cdn.example/')) return '#EXTM3U\n#EXTINF:6,\nsegment.ts';
     throw new Error('Unexpected URL: ' + url);
   });
   const streams = await getStreams('456', 'movie');
@@ -204,6 +210,7 @@ test('same-title serials are disambiguated by verified premiere year', async () 
       return { sources: { HLS: [{ src: 'https://cdn.example/202/master.m3u8', label: '1080p' }] } };
     }
     if (url.includes('/vods/serials/1/seasons')) throw new Error('Wrong serial selected');
+    if (url.startsWith('https://cdn.example/')) return '#EXTM3U\n#EXTINF:6,\nsegment.ts';
     throw new Error('Unexpected URL: ' + url);
   });
   const streams = await getStreams('123', 'tv', 1, 1);
@@ -227,6 +234,7 @@ test('season-list number field is accepted when title has no season number', asy
       selectedPlaylist = '1905';
       return { sources: { HLS: [{ src: 'https://cdn.example/rodzinka-s19e5.m3u8', label: '1080p' }] } };
     }
+    if (url.startsWith('https://cdn.example/')) return '#EXTM3U\n#EXTINF:6,\nsegment.ts';
     throw new Error('Unexpected URL: ' + url);
   });
   const streams = await getStreams('123', 'tv', 19, 5);
@@ -255,6 +263,7 @@ test('season-wide TVP number falls back to sorted position like version 2.2.0', 
     if (url.includes('/202/videos/playlist') || url.includes('/203/videos/playlist')) {
       throw new Error('Wrong season episode selected');
     }
+    if (url.startsWith('https://cdn.example/')) return '#EXTM3U\n#EXTINF:6,\nsegment.ts';
     throw new Error('Unexpected URL: ' + url);
   });
   const streams = await getStreams('123', 'tv', 2, 1);
@@ -278,9 +287,17 @@ test('explicit season-local episode number overrides a series-wide TVP number', 
       return { sources: { HLS: [{ src: 'https://cdn.example/season2-local1.m3u8', label: '1080p' }] } };
     }
     if (url.includes('/298/videos/playlist')) throw new Error('Wrong episode selected');
+    if (url.startsWith('https://cdn.example/')) return '#EXTM3U\n#EXTINF:6,\nsegment.ts';
     throw new Error('Unexpected URL: ' + url);
   });
   const streams = await getStreams('123', 'tv', 2, 1);
   assert.equal(selectedPlaylist, '299');
   assert.equal(streams.length, 1);
+});
+
+test('TVP VOD regression scenarios', () => {
+  const path = require('node:path');
+  require('node:child_process').execFileSync(process.execPath, [
+    path.join(__dirname, 'audyt-tvpvod.cjs')
+  ], { cwd: path.join(__dirname, '..'), timeout: 15000 });
 });
