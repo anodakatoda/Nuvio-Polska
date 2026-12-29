@@ -1,6 +1,6 @@
-# TVP VOD PL i Player.pl dla Nuvio
+# Nuvio Polska
 
-Repozytorium zawiera dwóch dostawców. Dla zgodności z poprzednimi instalacjami zachowuje nazwę TVP VOD PL i ten sam adres. W ustawieniach wtyczek pozostaw włączone repozytorium i globalną obsługę dostawców. Na liście dostawców przełączaj oddzielnie **TVP VOD PL** i **Player.pl**. Po aktualizacji sprawdź stan obu przełączników.
+Repozytorium zawiera dwóch dostawców. Każdy dostawca ma własny przełącznik. W ustawieniach wtyczek pozostaw włączone repozytorium i globalną obsługę dostawców. Na liście dostawców przełączaj oddzielnie **TVP VOD PL** i **Player.pl**. Po aktualizacji sprawdź stan obu przełączników.
 
 ## Player.pl — wersja eksperymentalna
 
@@ -34,13 +34,13 @@ Wtyczka wyszukuje publiczne strumienie HLS w TVP VOD po wybraniu filmu lub konkr
 2. Wklej adres manifestu.
 
    ```text
-   https://raw.githubusercontent.com/anodakatoda/Nuvio-TV-P-VOD-PL/refs/heads/main/manifest.json
+   https://raw.githubusercontent.com/anodakatoda/Nuvio-Polska/main/manifest.json
    ```
 
 3. Włącz dostawców wtyczek globalnie i zaznacz **TVP VOD PL**.
 4. Wyszukaj tytuł w Nuvio. Przy serialu wybierz sezon i odcinek. Na liście źródeł wybierz **TVP VOD PL**. Wbudowany odtwarzacz może odtworzyć HLS bez otwierania strony TVP.
 
-Jeśli repozytorium jest już dodane, odśwież je i sprawdź wersję dostawcy. Jeśli nadal widzisz starszą wersję, usuń tylko to repozytorium i dodaj je ponownie pod tym samym adresem.
+Przy przenoszeniu ze starego repozytorium TVP VOD PL zapamiętaj ustawienia dostawców, usuń stary wpis z listy repozytoriów Nuvio i dodaj Nuvio Polska. Identyfikatory dostawców pozostały takie same.
 
 ## Co decyduje o dostępności
 
