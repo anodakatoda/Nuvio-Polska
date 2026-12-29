@@ -634,3 +634,34 @@ test('A later TVP production year requires a dated match inside the exact editio
     assert.equal((await ctx.getStreams('123','tv',2,3)).length,n);
   }
 });
+
+test('Refresh expired HLS even when another source is malformed',async()=>{
+  const {ctx}=metadataProvider(()=>{});
+  let api=0;
+  const calls=[];
+  ctx.fetch=async (url,{headers})=>{
+    if(url.includes('/videos/playlist')){
+      api++;
+      return {ok:true,json:async()=>({sources:{HLS:(api===1?['expired','bad']:['new','bad']).map(s=>'https://test.invalid/'+s)}})};
+    }
+    calls.push(url.split('/').pop());
+    if(url.endsWith('expired'))return {ok:false,status:410};
+    return {ok:true,url,text:async()=>url.endsWith('bad')?'invalid':'#EXTM3U\n#EXTINF:4,\nx.ts'};
+  };
+  const streams=await ctx.playlistStreams(42,'Test');
+  assert.equal(streams.length,1);
+  assert.deepEqual(calls,['expired','bad','new']);
+});
+test('Skip malformed audio group and test a different rendition without rechecking the same audio',async()=>{
+  const {ctx,calls}=metadataProvider(u=>{
+    if(u.pathname==='/a.m3u8')return 'invalid';
+    return '#EXTM3U\n#EXTINF:4,\npart.ts';
+  });
+  const master=['#EXTM3U','#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",URI="a.m3u8"',
+    '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="b",URI="b.m3u8"',
+    '#EXT-X-STREAM-INF:BANDWIDTH=400,AUDIO="a"','1.m3u8',
+    '#EXT-X-STREAM-INF:BANDWIDTH=300,AUDIO="a"','2.m3u8',
+    '#EXT-X-STREAM-INF:BANDWIDTH=200,AUDIO="b"','3.m3u8'].join('\n');
+  assert.ok(await ctx.checkVariant(master,'https://test.invalid/m.m3u8',{}));
+  assert.deepEqual(calls.map(u=>new URL(u).pathname),['/1.m3u8','/a.m3u8','/3.m3u8','/b.m3u8']);
+});

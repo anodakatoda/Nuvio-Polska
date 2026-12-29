@@ -7,7 +7,7 @@ var TVP_API = 'https://vod.tvp.pl/api/products';
 var TMDB_WEB = 'https://www.themoviedb.org';
 var TMDB_API = 'https://api.themoviedb.org/3';
 var REQUEST_ATTEMPTS = 2;
-var SCRAPER_VERSION = '2.7.0';
+var SCRAPER_VERSION = '2.7.1';
 var HEADERS = {
   'Referer': 'https://vod.tvp.pl/',
   'Accept': 'application/json, text/plain, */*'
@@ -766,7 +766,7 @@ function checkAudio(media, group, base) {
   });
 }
 function checkVariant(manifest, base, candidate) {
-  var audio = [], groups = Object.create(null), group;
+  var audio = [], groups = Object.create(null), group, failedAudio = Object.create(null);
   var variants = [], heights = Object.create(null), pending = false, height = 0;
   manifest.split(/\r?\n/).forEach(function (raw) {
     var line = raw.trim();
@@ -788,12 +788,20 @@ function checkVariant(manifest, base, candidate) {
   // Probe at most three playlists, highest advertised resolution first.
   function probe(index) {
     if (index >= variants.length || index >= 3) return Promise.resolve(false);
+    var audioId = groups[variants[index]];
+    if (audioId && failedAudio[audioId]) return probe(index + 1);
     // Retry transient network errors once when no lower variant exists.
     return request(variants[index], 'hls', variants.length === 1 ? 1 : REQUEST_ATTEMPTS).then(function (response) {
       if (!/^https:\/\//i.test(response.url)) return probe(index + 1);
       var body = response.body;
       if (protectedHls(body)) { diagnostic('TVP_HLS_PROTECTED'); return false; }
-      if (validHls(body) && /^[ \t]*#EXTINF:/m.test(body)) return checkAudio(audio, groups[variants[index]], base);
+      if (validHls(body) && /^[ \t]*#EXTINF:/m.test(body)) {
+        return checkAudio(audio, audioId, base).then(function (ok) {
+          if (ok) return true;
+          failedAudio[audioId] = true;
+          return probe(index + 1);
+        });
+      }
       return probe(index + 1);
     }, function (error) {
       diagnostic('TVP_HLS_VARIANT_HTTP: ' + (error.status || 0));
@@ -898,7 +906,7 @@ function playlistStreams(videoId, title, previous) {
       ranked = ranked.filter(Boolean);
       // Ask TVP once for a fresh public URL. Never replay a rejected URL.
       if (!ranked.length && !previous && candidates.length &&
-          candidates.every(function (entry) { return entry.stale; })) {
+          candidates.some(function (entry) { return entry.stale; })) {
         diagnostic('TVP_HLS_REFRESH: videoId=' + videoId);
         return playlistStreams(videoId, title, seen);
       }
