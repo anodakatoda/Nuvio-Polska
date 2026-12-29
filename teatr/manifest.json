@@ -1,0 +1,33 @@
+{
+  "id": "pl.anodakatoda.teatr",
+  "name": "Teatr Telewizji",
+  "version": "1.0.0",
+  "description": "Spektakle TVP VOD w Nuvio. Ten sam adres dodaj w Dodatkach i w repozytoriach Wtyczek. Wymaga włączonego dostawcy Teatr Telewizji.",
+  "author": "anodakatoda",
+  "language": "pl",
+  "types": ["movie"],
+  "idPrefixes": ["9202202"],
+  "resources": ["catalog", {"name":"meta","types":["movie"],"idPrefixes":["9202202"]}],
+  "catalogs": [{
+    "id": "teatr",
+    "type": "movie",
+    "name": "Teatr Telewizji",
+    "showInHome": true,
+    "pageSize": 100,
+    "extra": [{"name":"skip","isRequired":false},{"name":"search","isRequired":false}],
+    "extraSupported": ["skip","search"]
+  }],
+  "scrapers": [{
+    "id": "teatr-telewizji-pl",
+    "name": "Teatr Telewizji",
+    "version": "1.0.0",
+    "description": "Pobiera źródło TVP bezpośrednio na urządzeniu dla kart z dodatku Teatr Telewizji.",
+    "filename": "providers/teatr.js",
+    "supportedTypes": ["movie"],
+    "contentLanguage": ["pl"],
+    "formats": ["m3u8","mpd"],
+    "supportsExternalPlayer": false,
+    "limited": true,
+    "enabled": true
+  }]
+}
