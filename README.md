@@ -1,4 +1,14 @@
-# TVP VOD PL dla Nuvio
+# TVP VOD PL i Player.pl dla Nuvio
+
+Repozytorium zawiera dwóch dostawców. Dla zgodności z poprzednimi instalacjami zachowuje nazwę TVP VOD PL i ten sam adres. W ustawieniach wtyczek pozostaw włączone repozytorium i globalną obsługę dostawców. Na liście dostawców przełączaj oddzielnie **TVP VOD PL** i **Player.pl**. Po aktualizacji sprawdź stan obu przełączników.
+
+## Player.pl — wersja eksperymentalna
+
+Wtyczka wyszukuje filmy i odcinki według danych TMDB. Zwraca wyłącznie publiczny HLS, gdy Player pozwala na odtwarzanie bez logowania, płatności, DRM i obowiązkowych reklam obsługiwanych przez własny odtwarzacz. Nie przyjmuje haseł, kodów logowania ani plików cookie. Nie otwiera przeglądarki. Wysyła zapytania do TMDB i Playera. Wymaga klucza TMDB udostępnianego przez Nuvio.
+
+W testach potwierdzono wyszukiwanie i obsługę symulowanego HLS. Nie potwierdzono odtworzenia żadnego rzeczywistego materiału Player.pl. Nawet przy bezpłatnych tytułach lista źródeł może pozostać pusta.
+
+## TVP VOD PL
 
 Wtyczka wyszukuje publiczne strumienie HLS w TVP VOD po wybraniu filmu lub konkretnego odcinka w Nuvio. Działa na podstawie metadanych tytułu. Przeszukuje pozycje samodzielne i serie bez listy wybranych tytułów. Obejmuje także dokumenty, spektakle, animacje i programy.
 
@@ -26,7 +36,7 @@ Jeśli repozytorium jest już dodane, odśwież je i sprawdź wersję dostawcy. 
 - TVP może powiązać adres odtwarzania z adresem IP. Po zmianie sieci ponownie otwórz listę źródeł. Przy komunikacie o zmianie IP lub HTTP 410 wtyczka jednokrotnie prosi o nowy adres odtwarzania.
 - Najlepszym sprawdzianem jest odtworzenie konkretnego tytułu. Sam przycisk „Testuj dostawcę” nie sprawdza dostępności całej oferty.
 
-## Prywatność
+## Prywatność dostawcy TVP VOD PL
 
 GitHub udostępnia kod i manifest. Wtyczka działa na urządzeniu, wysyła zapytania do TMDB i TVP oraz pobiera playlisty z serwerów wideo. Nie wymaga konta wtyczki, nie zapisuje historii oglądania i nie udostępnia jej innym użytkownikom. Historią i funkcją „Kontynuuj oglądanie” zarządza Nuvio. Lokalne logi diagnostyczne mogą zawierać tytuły i numery odcinków.
 
@@ -35,7 +45,7 @@ GitHub udostępnia kod i manifest. Wtyczka działa na urządzeniu, wysyła zapyt
 W katalogu repozytorium uruchom polecenia
 
 ```sh
-node --test tests/tvpvod.test.js
+node --test tests/*.test.js
 node tests/audyt-tvpvod.cjs
 ```
 
