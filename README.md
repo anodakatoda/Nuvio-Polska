@@ -1,55 +1,42 @@
-# TVP VOD PL — Nuvio
+# TVP VOD PL dla Nuvio
 
-Lokalny scraper źródeł TVP VOD dla Nuvio. Po wybraniu filmu lub odcinka serialu wyszukuje odpowiadający mu publicznie dostępny materiał TVP i zwraca adresy odtwarzania HLS.
+Wtyczka wyszukuje publiczne strumienie HLS w TVP VOD po wybraniu filmu lub konkretnego odcinka w Nuvio. Działa na podstawie metadanych tytułu. Przeszukuje pozycje samodzielne i serie bez listy wybranych tytułów. Obejmuje także dokumenty, spektakle, animacje i programy.
 
-## Funkcje
+## Instalacja na telefonie i Android TV
 
-- Obsługa filmów i seriali, w tym produkcji dokumentalnych, spektakli, programów i animacji, jeśli Nuvio przekazuje zgodne metadane.
-- Identyfikatory TMDB oraz rozpoznawanie IMDb przez TMDB, jeśli Nuvio przekaże taki identyfikator i udostępni klucz API. Wtyczka nie wymaga wpisywania własnego klucza.
-- Wyszukiwanie po polskim tytule z TMDB. Gdy brakuje dopasowania lub wyniki mają inny rok, wtyczka może sprawdzić tytuł oryginalny i polskie tytuły alternatywne z TMDB (łącznie do trzech zapytań tytułowych).
-- Przy braku wyników wtyczka może uprościć interpunkcję zapytania. Po wyszukaniu nadal porównuje pełne tytuły.
-- Sprawdzanie do ośmiu stron wyników dla każdego zapytania, jeśli TVP informuje o kolejnych stronach.
-- Przy zbyt dużej liczbie wyników dla filmu wtyczka zawęża zapytanie o rok i ponownie sprawdza tytuł oraz rok w danych TVP.
-- Weryfikacja roku produkcji filmu i rozstrzyganie niejednoznacznych wyników seriali.
-- Dopasowywanie sezonów i odcinków na podstawie dostępnych danych TVP oraz oznaczeń w tytułach.
-- Dla zbiorczych list odcinków wtyczka oblicza numer ciągły z liczby odcinków poprzednich sezonów w TMDB, pomijając odcinki specjalne. Rozbieżności między bazami nadal mogą wpływać na wynik.
-- Sprawdzanie playlist HLS. Dla źródła adaptacyjnego wtyczka sprawdza do trzech wariantów, zaczynając od najwyższej podanej rozdzielczości, i wymaga przynajmniej jednej poprawnej playlisty.
-- Preferowanie playlisty HLS Adaptive, a następnie źródeł o stałej jakości od najwyższej do najniższej.
-- Ponawianie wybranych przejściowych błędów sieciowych.
-- Jeśli adres HLS wygasł (HTTP 410) lub serwer zgłasza zmianę IP, wtyczka może raz poprosić TVP o nowy adres. Zwykła odmowa dostępu kończy próbę.
-- Diagnostyka działania w logach.
-- Automatyczne testy uruchamiane przez GitHub Actions.
+1. W Nuvio otwórz **Ustawienia → Wtyczki → Dodaj repozytorium**.
+2. Wklej adres manifestu.
 
-## Odtwarzanie i bezpieczeństwo
+   ```text
+   https://raw.githubusercontent.com/anodakatoda/Nuvio-TV-P-VOD-PL/refs/heads/main/manifest.json
+   ```
 
-- Scraper zwraca źródła HTTPS w formacie HLS (m3u8).
-- Jeśli dostępna jest główna playlista adaptacyjna, jest zwracana jako preferowane źródło. Dobór jakości zależy od możliwości playera Nuvio.
-- Rozpoznane źródła chronione DRM są odrzucane.
-- Scraper nie obchodzi DRM, logowania, płatności ani ograniczeń regionalnych.
-- Nie pobiera ani nie rozpowszechnia kopii materiałów.
+3. Włącz dostawców wtyczek globalnie i zaznacz **TVP VOD PL**.
+4. Wyszukaj tytuł w Nuvio. Przy serialu wybierz sezon i odcinek. Na liście źródeł wybierz **TVP VOD PL**. Wbudowany odtwarzacz może odtworzyć HLS bez otwierania strony TVP.
 
-## Ograniczenia
+Jeśli repozytorium jest już dodane, odśwież je i sprawdź wersję dostawcy. Jeśli nadal widzisz starszą wersję, usuń tylko to repozytorium i dodaj je ponownie pod tym samym adresem.
 
-- To dostawca źródeł odtwarzania, a nie katalog TVP VOD. Nie tworzy osobnych katalogów filmów, dokumentów, seriali ani programów w Nuvio.
-- Nie jest niezależnym dostawcą metadanych. Nuvio przekazuje identyfikator TMDB, typ materiału i numery odcinka oraz sezonu. Wtyczka pobiera tytuł i rok z TMDB. Bez klucza API udostępnionego przez aplikację próbuje odczytać publiczną stronę TMDB bez dodatkowych aliasów. Sam link do TVP nie tworzy pozycji w katalogu Nuvio.
-- Ścisłe dopasowanie ogranicza ryzyko wskazania niewłaściwego materiału. Tytuły o różnych polskich i oryginalnych nazwach mogą nie zostać dopasowane.
-- Jeśli dane TVP nie pozwalają jednoznacznie ustalić sezonu lub odcinka, scraper może nie zwrócić źródła zamiast wybierać niewłaściwy materiał.
-- Wykorzystywane API TVP nie jest gwarantowanym, stabilnym API publicznym i może ulec zmianie.
-- Wtyczka sprawdza playlisty. Segmenty obrazu i dźwięku pobiera odtwarzacz Nuvio. Zmiana adresu IP między wyszukiwaniem a odtwarzaniem może spowodować odmowę dostępu.
-- Dostępność materiału zależy od aktualnej oferty TVP VOD, odpowiedzi serwisu i kompatybilności playera.
+## Co decyduje o dostępności
 
-## Instalacja i aktualizacja
+- Wtyczka dostarcza źródła do pozycji widocznych w Nuvio. Nie dodaje osobnego katalogu TVP. Pozycja, której Nuvio nie potrafi zidentyfikować, może być niedostępna.
+- Wtyczka korzysta z identyfikatorów TMDB oraz z IMDb przez TMDB. Korzysta z klucza TMDB udostępnianego przez aplikację. Bez klucza próbuje rozpoznać podstawowy tytuł i rok na publicznej stronie TMDB. Rozpoznawanie IMDb i sprawdzanie dat emisji wymagają dostępu do API TMDB.
+- Wyszukiwanie porównuje tytuły i lata produkcji. Przy serialach uwzględnia numerację sezonową i ciągłą. Dla wydań cyklicznych może sprawdzić datę emisji lub numer edycji. Niejednoznaczne dopasowanie może skutkować brakiem źródła.
+- Wtyczka preferuje HLS adaptive. Sprawdza do trzech wariantów obrazu, zaczynając od najwyższej rozdzielczości. Gdy wybrany wariant wskazuje osobną grupę audio, sprawdza też domyślną playlistę dźwięku. Jakość podczas oglądania dobiera odtwarzacz.
+- Dostęp zależy od aktualnej oferty, praw do emisji, regionu i serwerów TVP. Wtyczka pomija rozpoznane materiały płatne, wymagające konta lub chronione DRM.
+- TVP może powiązać adres odtwarzania z adresem IP. Po zmianie sieci ponownie otwórz listę źródeł. Przy komunikacie o zmianie IP lub HTTP 410 wtyczka jednokrotnie prosi o nowy adres odtwarzania.
+- Najlepszym sprawdzianem jest odtworzenie konkretnego tytułu. Sam przycisk „Testuj dostawcę” nie sprawdza dostępności całej oferty.
 
-Adres manifestu dla Nuvio
+## Prywatność
 
-https://raw.githubusercontent.com/anodakatoda/Nuvio-TV-P-VOD-PL/refs/heads/main/manifest.json
-
-W Nuvio otwórz **Ustawienia → Wtyczki / Plugins**, dodaj repozytorium za pomocą powyższego adresu manifestu, a następnie włącz **TVP VOD PL**. Przy aktualizacji odśwież repozytorium lub usuń je i dodaj ponownie, jeśli aplikacja nie pobiera nowej konfiguracji.
+GitHub udostępnia kod i manifest. Wtyczka działa na urządzeniu, wysyła zapytania do TMDB i TVP oraz pobiera playlisty z serwerów wideo. Nie wymaga konta wtyczki, nie zapisuje historii oglądania i nie udostępnia jej innym użytkownikom. Historią i funkcją „Kontynuuj oglądanie” zarządza Nuvio. Lokalne logi diagnostyczne mogą zawierać tytuły i numery odcinków.
 
 ## Testy
 
-Uruchom testy w katalogu repozytorium poleceniem `node --test tests/tvpvod.test.js`.
+W katalogu repozytorium uruchom polecenia
 
-GitHub Actions uruchamia je automatycznie po zmianach w repozytorium. Testy obejmują m.in. dopasowywanie tytułów, mapowanie sezonów i odcinków, obsługę źródeł HLS oraz odrzucanie DRM.
+```sh
+node --test tests/tvpvod.test.js
+node tests/audyt-tvpvod.cjs
+```
 
-Testy korzystają z kontrolowanych metadanych i playlist oraz skróconych odpowiedzi TVP z pliku tests/tvp-sample.json. Plik jest potrzebny tylko do testów. Nie zastępują testów na aktualnym API TVP ani sprawdzenia odtwarzania na urządzeniu z Nuvio.
+Testy wykorzystują kontrolowane odpowiedzi i próbki metadanych TVP. Sprawdzają dobór materiału, obsługę błędów oraz analizę playlist. Nie mierzą dostępności bieżącej oferty ani odtwarzania na urządzeniu.

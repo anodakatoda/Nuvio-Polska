@@ -536,3 +536,101 @@ test('Same movie title and year require a shared broadcast ID and runtime to mer
     if(expected)assert.equal(result[0].id,2);
   }
 });
+
+test('Year suffix must agree with movie details. Skip hidden, wrong type and non-video entries', async()=>{
+  for(const [suffix,change,expected] of [
+    [2023,{},1],[2021,{},0],[2023,{hidden:true},0],[2023,{premium:true},0],
+    [2023,{type:'SERIAL'},0],[2023,{video:false},0],[2023,{year:2021},0]
+  ]){
+    const {ctx,calls}=metadataProvider(u=>{
+      if(u.hostname==='api.themoviedb.org')return {title:'Próba',release_date:'2023-01-01'};
+      if(u.pathname.endsWith('/search/VOD'))return [{id:9,title:'Próba ('+suffix+')',type:'VOD',year:2023,...change}];
+      if(u.pathname.endsWith('/vods/9'))return {id:9,type:'VOD',title:'Próba',year:2023};
+      if(u.pathname.endsWith('/9/videos/playlist'))return {sources:{HLS:'https://test.invalid/m.m3u8'}};
+      if(u.pathname==='/m.m3u8')return '#EXTM3U\n#EXTINF:4,\npart.ts';
+      throw Error('unexpected path');
+    });
+    assert.equal((await ctx.getStreams('123','movie')).length,expected);
+    assert.equal(calls.filter(s=>s.includes('/videos/playlist')).length,expected);
+  }
+});
+
+function programmeFixture(episodes,override={},folder='Wydania',year=0) {
+  const parent={id:19,title:'Wiadomości lokalne',type:'SERIAL',mainCategory:{id:205},year,video:false};
+  return metadataProvider(u=>{
+    if(u.pathname==='/3/find/tt1000000')return {tv_results:[{id:123}]};
+    if(u.pathname==='/3/tv/123')return {id:123,name:parent.title,first_air_date:'1994-01-01'};
+    if(u.pathname==='/3/tv/123/season/2/episode/3')return {
+      show_id:123,season_number:2,episode_number:3,air_date:'2026-03-07',...override};
+    if(u.pathname.endsWith('/search/SERIAL'))return [parent];
+    if(u.pathname.endsWith('/serials/19'))return parent;
+    if(u.pathname.endsWith('/19/seasons'))return [{id:22,title:folder,number:2,display:'305 - 301'},
+      {id:20,title:'Extra',number:1,display:'3 - 1'}];
+    if(u.pathname.endsWith('/22/episodes'))return episodes;
+    if(u.pathname.endsWith('/42/videos/playlist'))return {sources:{HLS:'https://test.invalid/m.m3u8'}};
+    if(u.pathname==='/m.m3u8')return '#EXTM3U\n#EXTINF:4,\npart.ts';
+    throw Error('unexpected path');
+  });
+}
+test('An explicit air date outranks the release window and TVP folder number, including IMDb input',async()=>{
+  const {ctx,calls}=programmeFixture([
+    {id:40,number:303,title:'04.03.2026',since:'2026-03-07'},
+    {id:42,number:305,title:'07.03.2026, 17:00',since:'2026-02-21T00:00:00+01:00',season:{id:22}}]);
+  const streams=await ctx.getStreams('imdb:tt1000000','series',2,3);
+  assert.equal(streams.length,1);
+  assert.match(streams[0].title,/2026-03-07/);
+  assert.equal(calls.filter(u=>u.includes('/videos/playlist')).length,1);
+  assert.ok(calls.some(u=>u.includes('/42/videos/playlist')));
+});
+test('Reject conflicting or ambiguous air dates, access restrictions, foreign folders and shows',async()=>{
+  const item={id:42,number:303,title:'07.03.2026',since:'2026-03-07'};
+  for(const [rows,override] of [
+    [[item,{...item,id:45}]], [[{...item,title:'08.03.2026'}]], [[{...item,paid:true}]],
+    [[{...item,season:{id:9}}]], [[{...item,serial:{id:1}}]], [[item],{episode_number:4}],
+    [[item],{show_id:1}], [[item],{season_number:1}], [[item],{air_date:null}],
+    [[{...item,title:'Wydanie poranne'}]]
+  ]){
+    const {ctx,calls}=programmeFixture(rows,override);
+    assert.equal((await ctx.getStreams('123','tv',2,3)).length,0);
+    assert.ok(!calls.some(u=>u.includes('/videos/playlist')));
+  }
+});
+test('Rolling edition notation requires both numbers and a matching date',async()=>{
+  for (const [title,since,count] of [['odc. 3/2','2026-03-07',1],['odc. 2/3','2026-03-07',0],
+      ['odc. 3/2','2026-03-06',0],['odc. 3/4','2026-03-07',0]]){
+    const {ctx}=programmeFixture([{id:42,number:305,title,since}],{},'Odcinki',2026);
+    assert.equal((await ctx.getStreams('123','tv',2,3)).length,count);
+  }
+});
+test('Adaptive master checks the default audio for the selected group and retains the master URL',async()=>{
+  for(const [audio,count] of [['#EXTM3U\n#EXTINF:4,\ns.aac',1],['<html>',0],
+      ['#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES\n#EXTINF:4,\ns.aac',0]]){
+    const master='https://test.invalid/f/main.m3u8';
+    const {ctx,calls}=metadataProvider(u=>{
+      if(u.pathname.endsWith('/videos/playlist'))return {sources:{HLS:master}};
+      if(u.pathname==='/f/main.m3u8')return ['#EXTM3U',
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="x",NAME="Other",DEFAULT=YES,URI="other.m3u8"',
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="EN",DEFAULT=NO,URI="en.m3u8"',
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="PL",DEFAULT=YES,URI="../audio/pl.m3u8?q=1,2"',
+        '#EXT-X-STREAM-INF:BANDWIDTH=4000000,AUDIO="a"','video.m3u8'].join('\n');
+      if(u.pathname==='/f/video.m3u8')return '#EXTM3U\n#EXTINF:5,\ns.ts';
+      if(u.pathname==='/audio/pl.m3u8')return audio;
+      throw Error('unexpected path');
+    });
+    const result=await ctx.safePlaylist('42','Film');
+    assert.equal(result.length,count);
+    if(count)assert.equal(result[0].url,master);
+    assert.deepEqual(calls.slice(1),[master,'https://test.invalid/f/video.m3u8','https://test.invalid/audio/pl.m3u8?q=1,2']);
+  }
+});
+test('Only safe HTTPS audio or variant URLs may be resolved without a URL constructor',()=>{
+  const {ctx}=metadataProvider(()=>null);
+  for(const path of ['http://test.invalid/m','//example.org@test.invalid/','https://x@y/z','file:///tmp/x','///x','bad path'])
+    assert.equal(ctx.variantUrl('https://test.invalid/master.m3u8',path),null);
+});
+test('A later TVP production year requires a dated match inside the exact edition', async()=>{
+  for(const [folder,n] of [['2. edycja',1],['3. edycja',0],['Extra',0]]){
+    const {ctx}=programmeFixture([{id:42,title:'odc. 3',number:3,since:'2026-03-07T22:15:00+01:00'}],{},folder,2026);
+    assert.equal((await ctx.getStreams('123','tv',2,3)).length,n);
+  }
+});
