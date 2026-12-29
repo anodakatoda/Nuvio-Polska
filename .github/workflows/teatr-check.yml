@@ -1,0 +1,26 @@
+name: Teatr Telewizji - kontrola dodatku
+on:
+  push:
+    branches: [teatr]
+    paths:
+      - 'teatr/**'
+      - 'scripts/teatr.mjs'
+      - 'tests/teatr*'
+      - '.github/workflows/teatr-check.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test tests/teatr.test.cjs
+      - name: Sprawdź dołączone karty lub wygeneruj je tylko na czas testu
+        run: |
+          if [ ! -f teatr/catalog/movie/teatr.json ]; then
+            node scripts/teatr.mjs
+          fi
+          node tests/teatr-index.cjs

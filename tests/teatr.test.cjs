@@ -8,6 +8,7 @@ function setup(changes={},playlist={sources:{HLS:[{src:hls}]}},media='#EXTM3U\n#
  const log=[], calls=[];const box={module:{exports:{}},console:{log:s=>log.push(s)},fetch:async(url,params)=>{
   calls.push(url);assert.equal(params.headers.Referer,'https://vod.tvp.pl/');
   let data=url.includes('/vods/')?{...item,...changes}:url.includes('/videos/playlist')?playlist:media;
+  if(url.endsWith('/missing.m3u8'))data=403;
   if(url.endsWith('/variant.m3u8'))data='#EXTM3U\n#EXTINF:4,\npart1.ts';
   if(typeof data==='number')return {ok:false,status:data};
   return {ok:true,status:200,json:()=>Promise.resolve(data),text:()=>Promise.resolve(data)};
@@ -55,4 +56,9 @@ test('shared manifest points to a JS provider and a matching meta namespace',()=
  assert.equal(m.idPrefixes[0],'9202202');
  assert.equal(m.resources[1].idPrefixes[0],m.idPrefixes[0]);
  assert(!/chatgpt\.site|externalUrl|https?:\/\//i.test(JSON.stringify(m)));
+});
+test('a denied highest video variant cannot be shown as playable',async()=>{
+ const p=setup({},undefined,'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000\nvariant.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=8000\nmissing.m3u8');
+ assert.equal((await p.run()).length,0);
+ assert.equal(p.calls.at(-1),'https://s.tvp.pl/hls/missing.m3u8');
 });
