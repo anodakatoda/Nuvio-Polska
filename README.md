@@ -8,6 +8,22 @@ Wtyczka wyszukuje filmy i odcinki według danych TMDB. Zwraca wyłącznie public
 
 W testach potwierdzono wyszukiwanie i obsługę symulowanego HLS. Nie potwierdzono odtworzenia żadnego rzeczywistego materiału Player.pl. Nawet przy bezpłatnych tytułach lista źródeł może pozostać pusta.
 
+### Status konta i diagnostyka
+
+Na telefonie wersje Nuvio obsługujące ustawienia dostawcy mogą pokazywać panel informacyjny Player.pl. Nie zawiera formularza danych logowania. W Android TV informacje o przyczynie braku źródła znajdują się w logach dostawcy. Pole na hasło nie wystarcza do integracji konta Playera. Wymaga ona autoryzacji aplikacji, bezpiecznego przechowania sesji i zgodnej obsługi odtwarzania na urządzeniu.
+
+Kody diagnostyczne
+
+- `PLAYER_LOGIN_REQUIRED` — konieczna autoryzacja konta.
+- `PLAYER_PAYMENT_REQUIRED` — dostęp płatny.
+- `PLAYER_ADS_REQUIRED` — wymagana obsługa reklam.
+- `PLAYER_DRM_REQUIRED` — wymagana obsługa DRM.
+- `PLAYER_ACCESS_DENIED` — odmowa dostępu przez serwis.
+- `PLAYER_ACCESS_UNKNOWN` — brak potwierdzenia warunków dostępu.
+- `PLAYER_HLS_MISSING` — brak odpowiedniego adresu HLS.
+
+TVP VOD PL pozostaje w niezmienionej wersji 2.7.1.
+
 ## TVP VOD PL
 
 Wtyczka wyszukuje publiczne strumienie HLS w TVP VOD po wybraniu filmu lub konkretnego odcinka w Nuvio. Działa na podstawie metadanych tytułu. Przeszukuje pozycje samodzielne i serie bez listy wybranych tytułów. Obejmuje także dokumenty, spektakle, animacje i programy.

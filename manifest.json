@@ -1,6 +1,6 @@
 {
   "name": "TVP VOD PL",
-  "version": "2.8.0",
+  "version": "2.8.1",
   "description": "Niezależne źródła TVP VOD PL i Player.pl dla Nuvio.",
   "author": "anodakatoda",
   "scrapers": [
@@ -27,9 +27,9 @@
     {
       "id": "player-pl",
       "name": "Player.pl",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "filename": "providers/player.js",
-      "description": "Eksperymentalny. Tylko publiczny HLS bez logowania, DRM i obowiązkowych reklam odtwarzacza. Dostępność niepotwierdzona.",
+      "description": "Eksperymentalny. Diagnostyka dostępu do Player.pl. Logowanie i odtwarzanie rzeczywistych materiałów niepotwierdzone.",
       "supportedTypes": [
         "movie",
         "tv"
@@ -42,7 +42,8 @@
       ],
       "enabled": true,
       "limited": true,
-      "supportsExternalPlayer": false
+      "supportsExternalPlayer": false,
+      "hasSettings": true
     }
   ]
 }

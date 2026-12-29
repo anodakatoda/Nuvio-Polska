@@ -2,9 +2,26 @@
 var API = 'https://player.pl/playerapi/';
 var HEADERS = {Referer:'https://player.pl/', Accept:'application/json'};
 function diagnostic(code) { console.log('[Player.pl] ' + code); }
+function stop(code) { diagnostic(code); return []; }
+// Informational settings only. Account credentials must not be stored in scraper
+// settings. This host has no verified Player OAuth callback or official SDK.
+function onSettings() {
+  return [
+    {type:'header', label:'Player.pl — status integracji'},
+    {type:'info', label:'Logowanie do konta: niedostępne w tej wtyczce.'},
+    {type:'info', label:'Nie podawaj hasła ani tokenów. Do logowania wymagany jest obsługiwany mechanizm autoryzacji Playera.'},
+    {type:'info', label:'Dostęp do HLS jest sprawdzany po wybraniu filmu lub odcinka. Materiały wymagające logowania, płatności, DRM lub obsługi reklam mogą nie mieć źródła.'},
+    {type:'header', label:'Diagnostyka'},
+    {type:'info', label:'PLAYER_LOGIN_REQUIRED — konto wymagane. PLAYER_PAYMENT_REQUIRED — dostęp płatny. PLAYER_ADS_REQUIRED — wymagany odtwarzacz reklam. PLAYER_DRM_REQUIRED — wymagane DRM. Szczegóły w logach dostawcy.'}
+  ];
+}
 function getJson(url) {
   return fetch(url,{headers:{Accept:'application/json'}}).then(function(r){
-    if (!r.ok) throw Error('HTTP '+r.status);
+    if (!r.ok) {
+      var err = Error('HTTP '+r.status);
+      err.status = r.status;
+      throw err;
+    }
     return r.json();
   });
 }
@@ -38,15 +55,19 @@ function metadata(id, tv) {
   });
 }
 function one(rows) { return Array.isArray(rows) && rows.length===1 ? rows[0] : null; }
-function available(x) {
-  return !!x && Number.isSafeInteger(x.id) && x.id>0 && x.active===true && x.payable===false &&
-    !x.loginRequired && !x.ncPlus && !x.premium && !x.drmProtected;
+function availabilityIssue(x) {
+  if (!x || !Number.isSafeInteger(x.id) || x.id<=0 || x.active!==true) return 'PLAYER_ITEM_UNAVAILABLE';
+  if (x.payable===true || x.ncPlus || x.premium) return 'PLAYER_PAYMENT_REQUIRED';
+  if (x.loginRequired===true) return 'PLAYER_LOGIN_REQUIRED';
+  if (x.drmProtected) return 'PLAYER_DRM_REQUIRED';
+  if (x.payable!==false || (x.loginRequired!=null && x.loginRequired!==false)) return 'PLAYER_ACCESS_UNKNOWN';
+  return null;
 }
 function identity(x,type,title,year) {
-  return available(x) && x.type===type && normalizeTitle(x.title)===normalizeTitle(title) && +x.year===year;
+  return !!x && x.type===type && normalizeTitle(x.title)===normalizeTitle(title) && +x.year===year;
 }
 function episodeOf(x,show,s,e) {
-  return available(x) && x.type==='EPISODE' && +x.episode===e && x.season &&
+  return !!x && x.type==='EPISODE' && +x.episode===e && x.season &&
     +x.season.number===s && x.season.serial && x.season.serial.id===show.id;
 }
 function select(show,s,e) {
@@ -54,9 +75,11 @@ function select(show,s,e) {
   var root='product/vod/serial/'+show.id+'/season/';
   return api(root+'list').then(function(rows){
     var folder=one(rows.filter(function(r){return r.type==='SEASON' && +r.number===s && Number.isSafeInteger(r.id);}));
-    if (!folder) return null;
+    if (!folder) { diagnostic('PLAYER_SEASON_MISSING_OR_AMBIGUOUS'); return null; }
     return api(root+folder.id+'/episode/list').then(function(items){
-      return one(items.filter(function(x){return episodeOf(x,show,s,e) && x.season.id===folder.id;}));
+      var ep=one(items.filter(function(x){return episodeOf(x,show,s,e) && x.season.id===folder.id;}));
+      if (!ep) diagnostic('PLAYER_EPISODE_MISSING_OR_AMBIGUOUS');
+      return ep;
     });
   });
 }
@@ -242,19 +265,24 @@ function probeHls(candidate) {
 
 function play(item,title) {
   return api('product/'+item.id+'/player/configuration','&type=MOVIE').then(function(config){
-    if (!config || config.mandatoryAdvertising!==false || config.loginRequired || config.error || config.code) {
-      diagnostic('PLAYER_CONFIGURATION_REQUIRED');
-      return [];
-    }
+    if (!config || config.error || config.code) return stop('PLAYER_CONFIGURATION_REQUIRED');
+    if (config.loginRequired===true) return stop('PLAYER_LOGIN_REQUIRED');
+    if (config.mandatoryAdvertising===true) return stop('PLAYER_ADS_REQUIRED');
+    if (config.mandatoryAdvertising!==false) return stop('PLAYER_CONFIGURATION_REQUIRED');
     return api('item/'+item.id+'/playlist','&type=MOVIE&device=PC').then(function(data){
       var m=data && data.movie, v=m && m.video, p=m && m.custom && m.custom.product;
-      if (!p || p.id!==item.id || p.payable || p.loginRequired || !v || v.is_protected!==false ||
-          v.is_trailer!==false || v.is_live || v.drm || v.encrypted || data.error || data.code) return [];
+      if (!p || p.id!==item.id || !v || v.is_trailer!==false || v.is_live || data.error || data.code)
+        return stop('PLAYER_PLAYLIST_INVALID');
+      if (p.payable) return stop('PLAYER_PAYMENT_REQUIRED');
+      if (p.loginRequired) return stop('PLAYER_LOGIN_REQUIRED');
+      if (v.is_protected===true || v.drm || v.encrypted) return stop('PLAYER_DRM_REQUIRED');
+      if (v.is_protected!==false) return stop('PLAYER_PLAYLIST_INVALID');
       var ad=m.advertising;
-      if (ad && (ad.ad_server || (ad.ad_breaks && Object.keys(ad.ad_breaks).length))) return [];
+      if (ad && (ad.ad_server || (ad.ad_breaks && Object.keys(ad.ad_breaks).length))) return stop('PLAYER_ADS_REQUIRED');
       var h=v.sources && v.sources.hls, src=h && h.url;
-      if (!h || h.drm || h.is_protected || typeof src!=='string' ||
-          !/^https:\/\/(?:[a-z0-9-]+\.)*(?:redcdn\.pl|player\.pl|cdntvn\.pl)\/[^\s\\]+$/i.test(src)) return [];
+      if (h && (h.drm || h.is_protected)) return stop('PLAYER_DRM_REQUIRED');
+      if (!h || typeof src!=='string' ||
+          !/^https:\/\/(?:[a-z0-9-]+\.)*(?:redcdn\.pl|player\.pl|cdntvn\.pl)\/[^\s\\]+$/i.test(src)) return stop('PLAYER_HLS_MISSING');
       return inspectHlsManifest({src:src,source:h,index:0,score:0}).then(function(ok){
         return ok ? [{name:'Player.pl',title:title+' — HLS',quality:'HLS',url:src,
           headers:{Referer:HEADERS.Referer,Accept:'*/*'}}] : [];
@@ -272,24 +300,36 @@ function getStreams(id,type,season,episode) {
   }
   if(tv && (!Number.isSafeInteger(s)||!Number.isSafeInteger(e)||s<1||e<1)) return Promise.resolve([]);
   return Promise.resolve().then(function(){return metadata(parts[1]||parts[2],tv);}).then(function(info){
-    if(!info) return [];
+    if(!info) return stop('PLAYER_METADATA_MISSING');
     var title=cleanText(tv?info.name:info.title), year=+String(tv?info.first_air_date:info.release_date).slice(0,4);
     if(!normalizeTitle(title)||!(year>=1880 && year<=2200))return [];
     var kind=tv?'SERIAL':'VOD';
     return api('item/search','&keyword='+encodeURIComponent(title)+'&version=V3').then(function(rows){
       var hit=one(rows.filter(function(row){return row.type===kind && identity(row.element,kind,title,year);}));
-      if (!hit) return [];
-      var show=hit.element;
+      if (!hit) return stop('PLAYER_TITLE_MISSING_OR_AMBIGUOUS');
+      var show=hit.element, issue=availabilityIssue(show);
+      if (issue) return stop(issue);
       return select(show,s,e).then(function(item){
         if(!item) return [];
+        var issue=availabilityIssue(item);
+        if(issue) return stop(issue);
         return api('product/vod/'+item.id).then(function(detail){
-          if(!available(detail)||detail.id!==item.id||detail.loginRequired!==false||!detail.video||!detail.movie) return [];
+          if(!detail || detail.id!==item.id) return stop('PLAYER_ITEM_UNAVAILABLE');
+          var issue=availabilityIssue(detail);
+          if(issue) return stop(issue);
+          if(detail.loginRequired!==false) return stop('PLAYER_ACCESS_UNKNOWN');
+          if(detail.video!==true || detail.movie!==true) return stop('PLAYER_ITEM_UNAVAILABLE');
           if(tv ? !episodeOf(detail,show,s,e) || detail.season.id!==item.season.id :
             !identity(detail,'VOD',title,year)) return [];
           return play(detail,title+(tv?' S'+s+'E'+e:''));
         });
       });
     });
-  }).catch(function(){diagnostic('PLAYER_UNAVAILABLE');return [];});
+  }).catch(function(error){
+    if (error && error.status===401) return stop('PLAYER_LOGIN_REQUIRED');
+    if (error && error.status===403) return stop('PLAYER_ACCESS_DENIED');
+    if (error && error.status===429) return stop('PLAYER_RATE_LIMIT');
+    return stop('PLAYER_UNAVAILABLE');
+  });
 }
-module.exports={getStreams:getStreams};
+module.exports={getStreams:getStreams,onSettings:onSettings};
