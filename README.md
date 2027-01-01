@@ -1,5 +1,12 @@
 # Nuvio Polska
 
+[Stan prac](PROJECT_STATE.md) · [Zadania](TASKS.md) · [Testy](TESTS.md) · [Znane problemy](KNOWN_ISSUES.md) · [Historia](CHANGELOG.md)
+
+[Architektura](ARCHITECTURE.md) · [Wymagania](REQUIREMENTS.md) · [Decyzje](DECISIONS.md) · [Zasady pracy](AGENTS.md)
+
+**Dla rozwijających wtyczki**. Testy lokalne wymagają Node.js. Pierwsze kroki i osobny audyt TVP opisuje [plan testów](TESTS.md). Wersje dostawców sprawdzisz w [manifeście](manifest.json).
+
+
 Repozytorium zawiera dwóch dostawców. Każdy dostawca ma własny przełącznik. W ustawieniach wtyczek pozostaw włączone repozytorium i globalną obsługę dostawców. Na liście dostawców przełączaj oddzielnie **TVP VOD PL** i **Player.pl**. Po aktualizacji sprawdź stan obu przełączników.
 
 ## Player.pl — wersja eksperymentalna

@@ -1,0 +1,23 @@
+# Lokalne ustawienia, klucze i dane testera
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.log
+.DS_Store
+node_modules/
+coverage/
+playwright-report/
+test-results/
+private/
+backups/
+exports/
+*.har
+*.m3u8
+captures/
+*.m4s
+cookies*.txt
+logs/
+*.apk
